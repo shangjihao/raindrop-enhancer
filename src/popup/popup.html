@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Raindrop Video Enhancer</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28">
+            <path d="M14 2.8S5.7 12 5.7 18a8.3 8.3 0 0 0 16.6 0C22.3 12 14 2.8 14 2.8Z"/>
+            <path class="check" d="m10 18 2.6 2.6 5.8-6.4"/>
+          </svg>
+        </span>
+        <span>
+          <strong>Raindrop × 视频</strong>
+          <small>Bilibili 与 YouTube 收藏状态和笔记</small>
+        </span>
+      </header>
+
+      <section class="token-card">
+        <label for="token">Raindrop 个人 API Token</label>
+        <div class="input-wrap">
+          <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 Test token">
+          <button id="reveal" class="icon-button" type="button" aria-label="显示 Token" title="显示 Token">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M2.5 10s2.7-4.4 7.5-4.4 7.5 4.4 7.5 4.4-2.7 4.4-7.5 4.4S2.5 10 2.5 10Z"/>
+              <circle cx="10" cy="10" r="2.2"/>
+            </svg>
+          </button>
+        </div>
+        <p id="hint">Token 只保存在这台浏览器，不会同步到其他设备。</p>
+        <div class="actions">
+          <button id="remove" class="secondary" type="button" hidden>移除</button>
+          <button id="test" class="secondary" type="button">测试连接</button>
+          <button id="save" class="primary" type="button">保存</button>
+        </div>
+        <output id="status" role="status" aria-live="polite"></output>
+      </section>
+
+      <footer>
+        <span>新收藏固定存入“未分类”</span>
+        <a href="https://app.raindrop.io/settings/integrations" target="_blank" rel="noreferrer">获取 Token</a>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

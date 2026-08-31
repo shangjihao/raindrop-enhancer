@@ -1,0 +1,10 @@
+{
+  "name": "raindrop-video-enhancer",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/vendor/marked.umd.js && node --check src/bv.js && node --check src/service-worker.js && node --check src/content.js && node --check src/popup/popup.js"
+  }
+}

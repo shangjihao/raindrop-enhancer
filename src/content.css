@@ -1,0 +1,38 @@
+.raindrop-enhancer-host {
+  --re-anchor-top: 8px;
+  --re-anchor-left: 8px;
+  position: absolute !important;
+  top: var(--re-anchor-top) !important;
+  left: var(--re-anchor-left) !important;
+  z-index: 10 !important;
+  display: block !important;
+  width: max-content !important;
+  height: max-content !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  transition: opacity 140ms ease, transform 140ms ease !important;
+}
+
+.raindrop-enhancer-card-active {
+  z-index: 100 !important;
+}
+
+.raindrop-enhancer-host[data-state="uncollected"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-2px) !important;
+}
+
+.raindrop-enhancer-host[data-state="uncollected"].is-visible,
+.raindrop-enhancer-host[data-state="uncollected"]:focus-within {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: translateY(0) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .raindrop-enhancer-host {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,337 @@
+importScripts("bv.js");
+
+const API_BASE = "https://api.raindrop.io/rest/v1";
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_PAGES = 200;
+const PAGE_SIZE = 50;
+const VIDEO_SEARCHES = [
+  "link:bilibili.com/video/",
+  "link:youtube.com/",
+  "link:youtu.be/"
+];
+
+let cachedIndex = null;
+let cacheCreatedAt = 0;
+let indexRequest = null;
+
+void restrictLocalStorage();
+
+chrome.runtime.onInstalled.addListener(() => {
+  void restrictLocalStorage();
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  handleMessage(message)
+    .then(sendResponse)
+    .catch((error) => {
+      sendResponse({
+        ok: false,
+        error: normalizeError(error)
+      });
+    });
+
+  return true;
+});
+
+async function restrictLocalStorage() {
+  if (typeof chrome.storage.local.setAccessLevel === "function") {
+    await chrome.storage.local.setAccessLevel({
+      accessLevel: "TRUSTED_CONTEXTS"
+    });
+  }
+}
+
+async function handleMessage(message) {
+  switch (message && message.type) {
+    case "GET_CONFIG":
+      return getConfig();
+    case "SAVE_TOKEN":
+      return saveToken(message.token);
+    case "CLEAR_TOKEN":
+      return clearToken();
+    case "TEST_TOKEN":
+      return testToken(message.token);
+    case "GET_PAGE_STATE":
+      return getPageState(message);
+    case "CREATE_RAINDROP":
+      return createRaindrop(message);
+    case "UPDATE_NOTE":
+      return updateNote(message);
+    default:
+      return { ok: false, error: "unknown_request" };
+  }
+}
+
+async function getConfig() {
+  const { raindropToken = "" } = await chrome.storage.local.get("raindropToken");
+  return {
+    ok: true,
+    hasToken: Boolean(raindropToken)
+  };
+}
+
+async function saveToken(value) {
+  const token = typeof value === "string" ? value.trim() : "";
+  if (!token) {
+    return { ok: false, error: "empty_token" };
+  }
+
+  const user = await apiRequest("/user", { token });
+  await chrome.storage.local.set({ raindropToken: token });
+  invalidateCache();
+
+  return {
+    ok: true,
+    user: {
+      name: user.user && (user.user.fullName || user.user.email)
+    }
+  };
+}
+
+async function clearToken() {
+  await chrome.storage.local.remove("raindropToken");
+  invalidateCache();
+  return { ok: true };
+}
+
+async function testToken(value) {
+  const typedToken = typeof value === "string" ? value.trim() : "";
+  const token = typedToken || await getStoredToken();
+  if (!token) {
+    return { ok: false, error: "missing_token" };
+  }
+
+  const user = await apiRequest("/user", { token });
+  return {
+    ok: true,
+    user: {
+      name: user.user && (user.user.fullName || user.user.email)
+    }
+  };
+}
+
+async function getPageState(message) {
+  const requested = [];
+
+  if (Array.isArray(message.videoKeys)) {
+    for (const value of message.videoKeys) {
+      const video = RaindropVideo.parseVideoKey(value);
+      if (video) {
+        requested.push({ video, responseKey: video.key });
+      }
+    }
+  } else if (Array.isArray(message.bvids)) {
+    for (const value of message.bvids) {
+      const bvid = RaindropBV.extractBvid(value);
+      if (bvid) {
+        requested.push({
+          video: { platform: "bilibili", id: bvid, key: `bilibili:${bvid}` },
+          responseKey: bvid
+        });
+      }
+    }
+  }
+
+  const index = await getRaindropIndex();
+  const items = Object.create(null);
+
+  for (const { video, responseKey } of requested) {
+    const item = index[video.key];
+    if (item) {
+      items[responseKey] = publicItem(item);
+    }
+  }
+
+  return { ok: true, items };
+}
+
+async function createRaindrop(message) {
+  const video = RaindropVideo.normalizeVideo(message && message.video) || (
+    RaindropBV.extractBvid(message && message.bvid)
+      ? RaindropVideo.normalizeVideo({ platform: "bilibili", id: message.bvid })
+      : null
+  );
+  if (!video) {
+    return { ok: false, error: "invalid_video" };
+  }
+
+  const index = await getRaindropIndex();
+  if (index[video.key]) {
+    return { ok: true, item: publicItem(index[video.key]), existed: true };
+  }
+
+  const title = cleanTitle(message.title) || video.id;
+  const result = await apiRequest("/raindrop", {
+    method: "POST",
+    body: {
+      link: RaindropVideo.canonicalVideoUrl(video),
+      title,
+      type: "video",
+      collection: { $id: -1 },
+      pleaseParse: {}
+    }
+  });
+
+  if (!result.item) {
+    throw new Error("invalid_response");
+  }
+
+  cachedIndex = cachedIndex || Object.create(null);
+  cachedIndex[video.key] = result.item;
+  cacheCreatedAt = Date.now();
+
+  return { ok: true, item: publicItem(result.item), existed: false };
+}
+
+async function updateNote(message) {
+  const id = Number(message && message.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return { ok: false, error: "invalid_id" };
+  }
+
+  const note = typeof message.note === "string"
+    ? message.note.slice(0, 10000)
+    : "";
+
+  await apiRequest(`/raindrop/${id}`, {
+    method: "PUT",
+    body: { note }
+  });
+
+  const video = RaindropVideo.normalizeVideo(message && message.video) || (
+    RaindropBV.extractBvid(message && message.bvid)
+      ? RaindropVideo.normalizeVideo({ platform: "bilibili", id: message.bvid })
+      : null
+  );
+  if (video && cachedIndex && cachedIndex[video.key] && cachedIndex[video.key]._id === id) {
+    cachedIndex[video.key] = {
+      ...cachedIndex[video.key],
+      note,
+      lastUpdate: new Date().toISOString()
+    };
+  }
+
+  return { ok: true, note };
+}
+
+async function getRaindropIndex() {
+  if (cachedIndex && Date.now() - cacheCreatedAt < CACHE_TTL_MS) {
+    return cachedIndex;
+  }
+
+  if (!indexRequest) {
+    indexRequest = fetchRaindropIndex().finally(() => {
+      indexRequest = null;
+    });
+  }
+
+  return indexRequest;
+}
+
+async function fetchRaindropIndex() {
+  const resultSets = await Promise.all(VIDEO_SEARCHES.map(fetchItemsForSearch));
+  const allItems = resultSets.flat();
+  cachedIndex = RaindropVideo.newestVideosByCreated(allItems);
+  cacheCreatedAt = Date.now();
+  return cachedIndex;
+}
+
+async function fetchItemsForSearch(search) {
+  const allItems = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const query = new URLSearchParams({
+      search,
+      sort: "-created",
+      page: String(page),
+      perpage: String(PAGE_SIZE),
+      nested: "true"
+    });
+    const result = await apiRequest(`/raindrops/0?${query}`);
+    const items = Array.isArray(result.items) ? result.items : [];
+    allItems.push(...items);
+
+    if (items.length < PAGE_SIZE) {
+      return allItems;
+    }
+  }
+
+  throw new Error("too_many_pages");
+}
+
+async function apiRequest(path, options = {}) {
+  const token = options.token || await getStoredToken();
+  if (!token) {
+    throw new Error("missing_token");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch(`${API_BASE}${path}`, {
+      method: options.method || "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {})
+      },
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal
+    });
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      // The HTTP status below still provides a useful diagnostic.
+    }
+
+    if (!response.ok || !payload || payload.result === false) {
+      const error = new Error(payload && (payload.errorMessage || payload.error) || `http_${response.status}`);
+      error.status = response.status;
+      throw error;
+    }
+
+    return payload;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function getStoredToken() {
+  const { raindropToken = "" } = await chrome.storage.local.get("raindropToken");
+  return raindropToken;
+}
+
+function publicItem(item) {
+  return {
+    id: item._id,
+    title: item.title || "",
+    note: item.note || "",
+    created: item.created || ""
+  };
+}
+
+function cleanTitle(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+
+  const title = value.replace(/\s+/g, " ").trim().slice(0, 1000);
+  return /^(?:true|false|null|undefined)$/i.test(title) ? "" : title;
+}
+
+function invalidateCache() {
+  cachedIndex = null;
+  cacheCreatedAt = 0;
+  indexRequest = null;
+}
+
+function normalizeError(error) {
+  if (error && error.name === "AbortError") {
+    return "timeout";
+  }
+  if (error && error.status === 401) {
+    return "invalid_token";
+  }
+  return error && error.message || "request_failed";
+}

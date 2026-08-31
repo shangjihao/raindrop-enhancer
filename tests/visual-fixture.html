@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Content UI fixture</title>
+    <link rel="stylesheet" href="../src/content.css">
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 56px;
+        color: #18191c;
+        background: #f5f7f9;
+        font-family: "PingFang SC", system-ui, sans-serif;
+      }
+      h1 { margin: 0 0 28px; font-size: 23px; }
+      h2 { margin: 38px 0 18px; font-size: 19px; }
+      ul {
+        display: grid;
+        grid-template-columns: repeat(2, 230px);
+        gap: 28px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        min-height: 240px;
+        padding: 10px;
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 8px 24px rgba(20, 30, 40, .08);
+      }
+      .cover {
+        display: block;
+        height: 140px;
+        overflow: hidden;
+        border-radius: 10px;
+        background:
+          linear-gradient(135deg, rgba(0,174,236,.25), rgba(133,92,246,.24)),
+          #dcecf4;
+      }
+      .bili-video-card__image {
+        overflow: hidden;
+        border-radius: 10px;
+      }
+      .cover img { width: 100%; height: 100%; object-fit: cover; opacity: .25; }
+      h3 { margin: 12px 2px 4px; font-size: 15px; }
+      h3 a { color: inherit; text-decoration: none; }
+      p { margin: 0 2px; color: #9499a0; font-size: 12px; }
+      .site-menu {
+        position: absolute;
+        top: 180px;
+        left: 330px;
+        z-index: 1000;
+        padding: 10px 14px;
+        border-radius: 9px;
+        color: white;
+        background: #18191c;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, .22);
+      }
+      ytd-rich-grid-media {
+        display: block;
+        width: 360px;
+        min-height: 260px;
+        padding: 10px;
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 8px 24px rgba(20, 30, 40, .08);
+      }
+      ytd-rich-grid-media #thumbnail {
+        display: block;
+        height: 190px;
+        overflow: hidden;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #ffb3b3, #e1e8ff);
+      }
+      ytd-rich-grid-media #thumbnail img { width: 100%; height: 100%; opacity: .25; }
+      ytd-rich-grid-media #video-title { display: block; margin-top: 12px; color: inherit; font-weight: 650; text-decoration: none; }
+    </style>
+    <script>
+      globalThis.chrome = {
+        runtime: {
+          lastError: null,
+          sendMessage(message, callback) {
+            if (message.type === "GET_PAGE_STATE") {
+              callback({
+                ok: true,
+                items: {
+                  "bilibili:BV1xx411c7mD": {
+                    id: 42,
+                    title: "收藏的视频",
+                    note: "## 核心结论\n\n> 这一段对缓存失效策略的解释很清楚。\n\n- **缓存**需要明确有效期\n- 写入后立即更新本地索引\n- 查询失败时保持页面安静\n- 使用 `BV id` 合并重复记录\n\n详见 [Raindrop](https://raindrop.io)。\n\n[危险链接](javascript:alert(1))" + "<" + "script>window.__unsafe = true<" + "/script>",
+                    created: "2026-07-31T00:00:00.000Z"
+                  },
+                  "bilibili:BV1Q541167Qg": {
+                    id: 43,
+                    title: "另一条已收藏的视频",
+                    note: "",
+                    created: "2026-07-30T00:00:00.000Z"
+                  },
+                  "bilibili:BV1ab411c7XY": {
+                    id: 44,
+                    title: "下一行已收藏的视频",
+                    note: "",
+                    created: "2026-07-29T00:00:00.000Z"
+                  },
+                  "youtube:dQw4w9WgXcQ": {
+                    id: 45,
+                    title: "YouTube 卡片",
+                    note: "**YouTube 笔记**\n\n同一个视频的缩略图和标题链接只应产生一个蓝勾。",
+                    created: "2026-07-31T00:00:00.000Z"
+                  }
+                }
+              });
+              return;
+            }
+            if (message.type === "CREATE_RAINDROP") {
+              callback({
+                ok: true,
+                item: {
+                  id: 99,
+                  title: message.title,
+                  note: "",
+                  created: "2026-07-31T00:00:00.000Z"
+                }
+              });
+              return;
+            }
+            if (message.type === "UPDATE_NOTE") {
+              callback({ ok: true, note: message.note });
+            }
+          }
+        }
+      };
+    </script>
+  </head>
+  <body>
+    <h1>UP 主投稿</h1>
+    <ul>
+      <li class="bili-video-card">
+        <div class="bili-video-card__image">
+          <a class="cover" href="https://www.bilibili.com/video/BV1xx411c7mD" title="缓存策略讲解">
+            <img alt="缓存策略讲解">
+          </a>
+        </div>
+        <h3><a href="https://www.bilibili.com/video/BV1xx411c7mD">缓存策略讲解</a></h3>
+        <p>12.4 万播放 · 2 天前</p>
+      </li>
+      <li class="bili-video-card">
+        <div class="bili-video-card__image">
+          <a class="cover" href="https://www.bilibili.com/video/BV1Q541167Qg" title="浏览器插件开发">
+            <img alt="浏览器插件开发">
+          </a>
+        </div>
+        <h3><a href="https://www.bilibili.com/video/BV1Q541167Qg">浏览器插件开发</a></h3>
+        <p>8.6 万播放 · 5 天前</p>
+      </li>
+      <li class="bili-video-card">
+        <div class="bili-video-card__image">
+          <a class="cover" href="https://www.bilibili.com/video/BV1ab411c7XY" title="下一行的视频">
+            <img alt="下一行的视频">
+          </a>
+        </div>
+        <h3><a href="https://www.bilibili.com/video/BV1ab411c7XY">下一行的视频</a></h3>
+        <p>6.2 万播放 · 7 天前</p>
+      </li>
+    </ul>
+    <h2>YouTube 首页卡片</h2>
+    <ytd-rich-grid-media>
+      <a id="thumbnail" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=12" title="YouTube 卡片">
+        <img alt="YouTube 卡片">
+      </a>
+      <a id="video-title" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">YouTube 卡片</a>
+      <p>123 万次观看 · 3 天前</p>
+    </ytd-rich-grid-media>
+    <div class="site-menu">B 站原生菜单</div>
+    <script src="../src/vendor/marked.umd.js"></script>
+    <script src="../src/bv.js"></script>
+    <script src="../src/content.js"></script>
+  </body>
+</html>

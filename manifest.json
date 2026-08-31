@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Raindrop Video Enhancer",
+  "short_name": "Raindrop 视频",
+  "version": "0.2.0",
+  "description": "在 Bilibili 和 YouTube 视频列表中查看 Raindrop 收藏状态与笔记，并直接收藏或编辑笔记。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.raindrop.io/*"
+  ],
+  "background": {
+    "service_worker": "src/service-worker.js"
+  },
+  "icons": {
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+  "action": {
+    "default_title": "Raindrop Video Enhancer",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "32": "assets/icon-32.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://space.bilibili.com/*",
+        "https://www.bilibili.com/medialist/*",
+        "https://www.bilibili.com/list/*",
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "src/vendor/marked.umd.js",
+        "src/bv.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
