@@ -954,6 +954,14 @@
         text-align: left;
         cursor: default;
       }
+      .popover::before {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 0;
+        width: 31px;
+        height: 7px;
+      }
       .shell:hover .popover:not([hidden]),
       .shell:focus-within .popover:not([hidden]),
       .shell.pinned .popover:not([hidden]) { display: block; }
