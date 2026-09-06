@@ -11,8 +11,31 @@ const { extractBvid, canonicalUrl, newestByCreated } = context.RaindropBV;
 const {
   canonicalVideoUrl,
   extractYoutubeId,
-  newestVideosByCreated
+  filterTagSuggestions,
+  newestVideosByCreated,
+  normalizeTags
 } = context.RaindropVideo;
+
+test("normalizes tag chips while preserving their order", () => {
+  assert.equal(typeof normalizeTags, "function");
+  assert.deepEqual(
+    Array.from(normalizeTags([" 教程 ", "", "效率", "教程", null])),
+    ["教程", "效率"]
+  );
+});
+
+test("filters tag suggestions without offering selected tags", () => {
+  assert.equal(typeof filterTagSuggestions, "function");
+  assert.deepEqual(
+    Array.from(filterTagSuggestions(
+      ["Career", "Frontend", "FDE", "AI"],
+      ["FDE"],
+      "e",
+      2
+    )),
+    ["Career", "Frontend"]
+  );
+});
 
 test("extracts a BV id from canonical and tracked links", () => {
   assert.equal(

@@ -142,12 +142,49 @@
     return legacyIndex;
   }
 
+  function normalizeTags(value) {
+    if (!Array.isArray(value)) {
+      return [];
+    }
+
+    const tags = [];
+    const seen = new Set();
+    for (const valueItem of value) {
+      if (typeof valueItem !== "string") {
+        continue;
+      }
+      const tag = valueItem.trim().slice(0, 100);
+      if (tag && !seen.has(tag)) {
+        tags.push(tag);
+        seen.add(tag);
+      }
+    }
+    return tags;
+  }
+
+  function filterTagSuggestions(catalog, selected, query = "", limit = 8) {
+    const selectedTags = new Set(
+      normalizeTags(selected).map((tag) => tag.toLowerCase())
+    );
+    const search = String(query || "").trim().toLowerCase();
+    const maximum = Number.isSafeInteger(limit) && limit >= 0 ? limit : 8;
+
+    return normalizeTags(catalog)
+      .filter((tag) => {
+        const normalized = tag.toLowerCase();
+        return !selectedTags.has(normalized) && (!search || normalized.includes(search));
+      })
+      .slice(0, maximum);
+  }
+
   scope.RaindropVideo = Object.freeze({
     canonicalVideoUrl,
     extractBvid,
     extractYoutubeId,
+    filterTagSuggestions,
     identifyVideo,
     newestVideosByCreated,
+    normalizeTags,
     normalizeVideo,
     parseVideoKey
   });

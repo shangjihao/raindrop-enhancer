@@ -91,24 +91,28 @@
                     id: 42,
                     title: "收藏的视频",
                     note: "## 核心结论\n\n> 这一段对缓存失效策略的解释很清楚。\n\n- **缓存**需要明确有效期\n- 写入后立即更新本地索引\n- 查询失败时保持页面安静\n- 使用 `BV id` 合并重复记录\n\n详见 [Raindrop](https://raindrop.io)。\n\n[危险链接](javascript:alert(1))" + "<" + "script>window.__unsafe = true<" + "/script>",
+                    tags: ["浏览器扩展", "缓存", "教程"],
                     created: "2026-07-31T00:00:00.000Z"
                   },
                   "bilibili:BV1Q541167Qg": {
                     id: 43,
                     title: "另一条已收藏的视频",
                     note: "",
+                    tags: [],
                     created: "2026-07-30T00:00:00.000Z"
                   },
                   "bilibili:BV1ab411c7XY": {
                     id: 44,
                     title: "下一行已收藏的视频",
                     note: "",
+                    tags: ["稍后看"],
                     created: "2026-07-29T00:00:00.000Z"
                   },
                   "youtube:dQw4w9WgXcQ": {
                     id: 45,
                     title: "YouTube 卡片",
                     note: "**YouTube 笔记**\n\n同一个视频的缩略图和标题链接只应产生一个蓝勾。",
+                    tags: ["音乐", "YouTube"],
                     created: "2026-07-31T00:00:00.000Z"
                   }
                 }
@@ -122,13 +126,27 @@
                   id: 99,
                   title: message.title,
                   note: "",
+                  tags: [],
                   created: "2026-07-31T00:00:00.000Z"
                 }
               });
               return;
             }
+            if (message.type === "GET_TAGS") {
+              callback({
+                ok: true,
+                tags: ["教程", "稍后看", "浏览器扩展", "YouTube", "音乐", "缓存", "效率"]
+              });
+              return;
+            }
             if (message.type === "UPDATE_NOTE") {
               callback({ ok: true, note: message.note });
+              return;
+            }
+            if (message.type === "UPDATE_TAGS") {
+              callback(new URLSearchParams(location.search).has("fail-tags")
+                ? { ok: false, error: "request_failed" }
+                : { ok: true, tags: message.tags });
             }
           }
         }

@@ -13,6 +13,9 @@ const VIDEO_SEARCHES = [
 let cachedIndex = null;
 let cacheCreatedAt = 0;
 let indexRequest = null;
+let cachedTagCatalog = null;
+let tagCatalogCreatedAt = 0;
+let tagCatalogRequest = null;
 
 void restrictLocalStorage();
 
@@ -53,10 +56,14 @@ async function handleMessage(message) {
       return testToken(message.token);
     case "GET_PAGE_STATE":
       return getPageState(message);
+    case "GET_TAGS":
+      return getTags();
     case "CREATE_RAINDROP":
       return createRaindrop(message);
     case "UPDATE_NOTE":
       return updateNote(message);
+    case "UPDATE_TAGS":
+      return updateTags(message);
     default:
       return { ok: false, error: "unknown_request" };
   }
@@ -214,6 +221,77 @@ async function updateNote(message) {
   return { ok: true, note };
 }
 
+async function updateTags(message) {
+  const id = Number(message && message.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return { ok: false, error: "invalid_id" };
+  }
+
+  const tags = RaindropVideo.normalizeTags(message && message.tags);
+
+  await apiRequest(`/raindrop/${id}`, {
+    method: "PUT",
+    body: { tags }
+  });
+
+  const video = RaindropVideo.normalizeVideo(message && message.video) || (
+    RaindropBV.extractBvid(message && message.bvid)
+      ? RaindropVideo.normalizeVideo({ platform: "bilibili", id: message.bvid })
+      : null
+  );
+  if (video && cachedIndex && cachedIndex[video.key] && cachedIndex[video.key]._id === id) {
+    cachedIndex[video.key] = {
+      ...cachedIndex[video.key],
+      tags,
+      lastUpdate: new Date().toISOString()
+    };
+  }
+
+  if (cachedTagCatalog) {
+    const known = new Set(cachedTagCatalog);
+    const added = tags.filter((tag) => !known.has(tag));
+    cachedTagCatalog = [...added, ...cachedTagCatalog];
+  }
+
+  return { ok: true, tags };
+}
+
+async function getTags() {
+  if (cachedTagCatalog && Date.now() - tagCatalogCreatedAt < CACHE_TTL_MS) {
+    return { ok: true, tags: cachedTagCatalog };
+  }
+
+  if (!tagCatalogRequest) {
+    tagCatalogRequest = fetchTagCatalog().finally(() => {
+      tagCatalogRequest = null;
+    });
+  }
+
+  return { ok: true, tags: await tagCatalogRequest };
+}
+
+async function fetchTagCatalog() {
+  const result = await apiRequest("/tags/0");
+  const entries = [];
+
+  for (const [index, item] of (Array.isArray(result.items) ? result.items : []).entries()) {
+    const name = RaindropVideo.normalizeTags([item && item._id])[0];
+    if (!name) {
+      continue;
+    }
+    entries.push({
+      name,
+      count: Number.isFinite(item.count) ? item.count : 0,
+      index
+    });
+  }
+
+  entries.sort((left, right) => right.count - left.count || left.index - right.index);
+  cachedTagCatalog = RaindropVideo.normalizeTags(entries.map(({ name }) => name));
+  tagCatalogCreatedAt = Date.now();
+  return cachedTagCatalog;
+}
+
 async function getRaindropIndex() {
   if (cachedIndex && Date.now() - cacheCreatedAt < CACHE_TTL_MS) {
     return cachedIndex;
@@ -307,6 +385,7 @@ function publicItem(item) {
     id: item._id,
     title: item.title || "",
     note: item.note || "",
+    tags: RaindropVideo.normalizeTags(item.tags),
     created: item.created || ""
   };
 }
@@ -324,6 +403,9 @@ function invalidateCache() {
   cachedIndex = null;
   cacheCreatedAt = 0;
   indexRequest = null;
+  cachedTagCatalog = null;
+  tagCatalogCreatedAt = 0;
+  tagCatalogRequest = null;
 }
 
 function normalizeError(error) {

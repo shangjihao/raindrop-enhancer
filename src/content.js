@@ -401,16 +401,221 @@
       note.textContent = "暂无笔记";
     }
 
-    const edit = document.createElement("button");
-    edit.className = "edit";
-    edit.type = "button";
-    edit.textContent = view.item.note && view.item.note.trim() ? "编辑笔记" : "添加笔记";
-    edit.addEventListener("click", (event) => {
+    const actions = document.createElement("span");
+    actions.className = "panel-actions";
+
+    const editNote = document.createElement("button");
+    editNote.className = "edit";
+    editNote.type = "button";
+    editNote.textContent = view.item.note && view.item.note.trim() ? "编辑笔记" : "添加笔记";
+    editNote.addEventListener("click", (event) => {
       stopCardNavigation(event);
       renderEditor(view);
     });
 
-    view.popover.replaceChildren(note, edit);
+    actions.append(editNote);
+    view.popover.replaceChildren(note, actions, createInlineTagControl(view));
+  }
+
+  function createInlineTagControl(view) {
+    const control = document.createElement("span");
+    control.className = "tag-control";
+
+    const chips = document.createElement("span");
+    chips.className = "tag-chips";
+
+    const combobox = document.createElement("span");
+    combobox.className = "tag-combobox";
+
+    const input = document.createElement("input");
+    input.className = "tag-input";
+    input.type = "text";
+    input.maxLength = 100;
+    input.placeholder = "添加标签…";
+    input.setAttribute("aria-label", "添加标签");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+
+    const suggestions = document.createElement("span");
+    suggestions.className = "tag-suggestions";
+    suggestions.hidden = true;
+
+    let catalog = [];
+    let catalogLoaded = false;
+    let catalogLoading = false;
+    let busy = false;
+
+    const renderSuggestions = () => {
+      const matches = RaindropVideo.filterTagSuggestions(
+        catalog,
+        view.item.tags,
+        input.value,
+        8
+      );
+      suggestions.replaceChildren();
+
+      if (!input.matches(":focus") || !matches.length) {
+        suggestions.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+        return;
+      }
+
+      const heading = document.createElement("span");
+      heading.className = "suggestion-heading";
+      heading.textContent = input.value.trim() ? "匹配标签" : "常用标签";
+      suggestions.append(heading);
+
+      for (const tag of matches) {
+        const option = document.createElement("button");
+        option.className = "tag-suggestion";
+        option.type = "button";
+        option.textContent = tag;
+        option.disabled = busy;
+        option.addEventListener("mousedown", (event) => event.preventDefault());
+        option.addEventListener("click", (event) => {
+          stopCardNavigation(event);
+          void addTag(tag);
+        });
+        suggestions.append(option);
+      }
+
+      suggestions.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    };
+
+    const loadCatalog = async () => {
+      if (catalogLoaded || catalogLoading) {
+        renderSuggestions();
+        return;
+      }
+
+      catalogLoading = true;
+      const response = await sendMessage({ type: "GET_TAGS" });
+      catalogLoading = false;
+      if (response && response.ok) {
+        catalog = RaindropVideo.normalizeTags(response.tags);
+        catalogLoaded = true;
+      }
+      renderSuggestions();
+    };
+
+    const setBusy = (value) => {
+      busy = value;
+      control.classList.toggle("busy", value);
+      input.readOnly = value;
+      for (const button of control.querySelectorAll("button")) {
+        button.disabled = value;
+      }
+    };
+
+    const renderChips = () => {
+      chips.replaceChildren();
+      for (const tag of RaindropVideo.normalizeTags(view.item.tags)) {
+        const chip = document.createElement("button");
+        chip.className = "tag-chip";
+        chip.type = "button";
+        chip.disabled = busy;
+        chip.setAttribute("aria-label", `删除标签 ${tag}`);
+        chip.title = `删除标签 ${tag}`;
+
+        const label = document.createElement("span");
+        label.textContent = tag;
+        const remove = document.createElement("i");
+        remove.className = "remove-tag";
+        remove.setAttribute("aria-hidden", "true");
+        remove.textContent = "×";
+        chip.append(label, remove);
+
+        chip.addEventListener("click", (event) => {
+          stopCardNavigation(event);
+          void updateTags(
+            RaindropVideo.normalizeTags(view.item.tags).filter((value) => value !== tag)
+          );
+        });
+        chips.append(chip);
+      }
+    };
+
+    const updateTags = async (nextTags) => {
+      if (busy) {
+        return;
+      }
+
+      const previousTags = RaindropVideo.normalizeTags(view.item.tags);
+      const normalizedTags = RaindropVideo.normalizeTags(nextTags);
+      if (
+        previousTags.length === normalizedTags.length &&
+        previousTags.every((tag, index) => tag === normalizedTags[index])
+      ) {
+        return;
+      }
+
+      view.item = { ...view.item, tags: normalizedTags };
+      renderChips();
+      renderSuggestions();
+      setBusy(true);
+
+      const response = await sendMessage({
+        type: "UPDATE_TAGS",
+        id: view.item.id,
+        video: view.video,
+        tags: normalizedTags
+      });
+
+      view.item = {
+        ...view.item,
+        tags: response && response.ok ? response.tags : previousTags
+      };
+      if (response && response.ok) {
+        catalog = RaindropVideo.normalizeTags([...normalizedTags, ...catalog]);
+      }
+      setBusy(false);
+      renderChips();
+      renderSuggestions();
+    };
+
+    const addTag = async (value) => {
+      const tag = RaindropVideo.normalizeTags([value])[0];
+      if (!tag || busy) {
+        return;
+      }
+      input.value = "";
+      await updateTags([...RaindropVideo.normalizeTags(view.item.tags), tag]);
+    };
+
+    input.addEventListener("focus", () => {
+      void loadCatalog();
+    });
+    input.addEventListener("input", renderSuggestions);
+    input.addEventListener("keydown", (event) => {
+      if (event.isComposing) {
+        return;
+      }
+      if (event.key === "Enter" || event.key === "," || event.key === "，") {
+        event.preventDefault();
+        void addTag(input.value);
+      }
+      if (event.key === "Escape") {
+        input.blur();
+      }
+    });
+    input.addEventListener("blur", () => {
+      suggestions.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+    });
+
+    control.addEventListener("click", (event) => {
+      if (event.target === control || event.target === chips) {
+        stopCardNavigation(event);
+        input.focus();
+      }
+    });
+
+    renderChips();
+    combobox.append(input, suggestions);
+    control.append(chips, combobox);
+    return control;
   }
 
   function renderMarkdown(container, source) {
@@ -682,7 +887,7 @@
         line-height: 1.5;
       }
       *, *::before, *::after { box-sizing: border-box; }
-      button, textarea { font: inherit; }
+      button, input, textarea { font: inherit; }
       .shell { position: relative; display: block; }
       .trigger {
         appearance: none;
@@ -803,10 +1008,14 @@
       .note th { background: #f3f5f7; }
       .note input[type="checkbox"] { margin: 0 .35em 0 0; accent-color: #00aeec; }
       .note.empty { color: #9499a0; }
+      .panel-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 11px;
+      }
       .edit {
         appearance: none;
-        display: block;
-        margin: 11px 0 0;
         padding: 0;
         border: 0;
         color: #008ac5;
@@ -815,6 +1024,126 @@
         font-weight: 600;
       }
       .edit:hover { color: #00aeec; }
+      .tag-control {
+        position: relative;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        margin-top: 11px;
+        padding: 7px 8px;
+        border: 1px solid #dfe2e5;
+        border-radius: 9px;
+        background: #fafbfc;
+        cursor: text;
+        transition: border-color 120ms ease, box-shadow 120ms ease;
+      }
+      .tag-control:focus-within {
+        border-color: #00aeec;
+        box-shadow: 0 0 0 3px rgba(0, 174, 236, .12);
+      }
+      .tag-control.busy { opacity: .68; cursor: wait; }
+      .tag-chips { display: contents; }
+      .tag-chip {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        min-height: 25px;
+        padding: 2px 6px 2px 9px;
+        border: 1px dashed #b8c1c8;
+        border-radius: 999px;
+        color: #4e555b;
+        background: #fff;
+        cursor: pointer;
+        font-size: 12px;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+      .tag-chip:hover,
+      .tag-chip:focus-visible {
+        border-color: #ff8b8b;
+        color: #a53d45;
+        background: #fff5f5;
+      }
+      .tag-chip:focus-visible { outline: 2px solid rgba(255, 105, 105, .2); outline-offset: 1px; }
+      .tag-chip:disabled { cursor: wait; }
+      .remove-tag {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        margin-left: 3px;
+        opacity: 0;
+        font-size: 15px;
+        font-style: normal;
+        line-height: 1;
+        transition: opacity 100ms ease;
+      }
+      .tag-chip:hover .remove-tag,
+      .tag-chip:focus-visible .remove-tag { opacity: 1; }
+      .tag-combobox {
+        position: relative;
+        display: block;
+        flex: 1 1 100px;
+        min-width: 88px;
+      }
+      .tag-input {
+        display: block;
+        width: 100%;
+        height: 25px;
+        min-width: 0;
+        padding: 0 4px;
+        border: 0;
+        color: #18191c;
+        background: transparent;
+        outline: none;
+        font-size: 12px;
+      }
+      .tag-input::placeholder { color: #9499a0; }
+      .tag-input[readonly] { cursor: wait; }
+      .tag-suggestions {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: -8px;
+        z-index: 30;
+        display: block;
+        width: 230px;
+        max-height: 238px;
+        padding: 7px;
+        overflow-y: auto;
+        border: 1px solid rgba(0, 0, 0, .1);
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 12px 30px rgba(18, 22, 28, .18);
+      }
+      .tag-suggestions[hidden] { display: none; }
+      .suggestion-heading {
+        display: block;
+        padding: 4px 8px 6px;
+        color: #9499a0;
+        font-size: 11px;
+        font-weight: 650;
+      }
+      .tag-suggestion {
+        appearance: none;
+        display: block;
+        width: 100%;
+        padding: 7px 8px;
+        border: 0;
+        border-radius: 7px;
+        color: #18191c;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+      }
+      .tag-suggestion:hover,
+      .tag-suggestion:focus-visible {
+        color: #087aa8;
+        background: #edf8fc;
+      }
+      .tag-suggestion:focus-visible { outline: 2px solid rgba(0, 174, 236, .24); }
       .editor {
         display: block;
         width: 100%;

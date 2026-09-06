@@ -9,7 +9,7 @@ const workerSource = readFileSync(
   "utf8"
 );
 
-function createWorker({ items = [] } = {}) {
+function createWorker({ items = [], tagItems = [] } = {}) {
   let messageListener;
   const stored = { raindropToken: "test-token" };
   const requests = [];
@@ -48,6 +48,9 @@ function createWorker({ items = [] } = {}) {
 
     if (String(url).includes("/raindrops/0?")) {
       return response({ result: true, items });
+    }
+    if (String(url).endsWith("/tags/0")) {
+      return response({ result: true, items: tagItems });
     }
     if (String(url).endsWith("/raindrop") && options.method === "POST") {
       return response({
@@ -170,6 +173,84 @@ test("updates only the selected raindrop note", async () => {
   const updateRequest = requests.find((request) => request.method === "PUT");
   assert.match(updateRequest.url, /\/raindrop\/42$/);
   assert.deepEqual(updateRequest.body, { note: "remember this" });
+});
+
+test("returns raindrop tags with page state", async () => {
+  const { dispatch } = createWorker({
+    items: [{
+      _id: 42,
+      link: "https://www.bilibili.com/video/BV1xx411c7mD",
+      note: "",
+      tags: ["浏览器扩展", "教程"],
+      created: "2026-01-01T00:00:00.000Z"
+    }]
+  });
+
+  const result = await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+
+  assert.deepEqual(
+    Array.from(result.items["bilibili:BV1xx411c7mD"].tags),
+    ["浏览器扩展", "教程"]
+  );
+});
+
+test("returns popular account tags from one cached request", async () => {
+  const { dispatch, requests } = createWorker({
+    tagItems: [
+      { _id: "AI", count: 2 },
+      { _id: "Career", count: 8 },
+      { _id: "", count: 20 },
+      { _id: "FDE", count: 5 }
+    ]
+  });
+
+  const first = await dispatch({ type: "GET_TAGS" });
+  const second = await dispatch({ type: "GET_TAGS" });
+
+  assert.deepEqual(Array.from(first.tags), ["Career", "FDE", "AI"]);
+  assert.deepEqual(Array.from(second.tags), ["Career", "FDE", "AI"]);
+  assert.equal(
+    requests.filter((request) => request.url.endsWith("/tags/0")).length,
+    1
+  );
+});
+
+test("normalizes saved tags and updates the cached raindrop", async () => {
+  const { dispatch, requests } = createWorker({
+    items: [{
+      _id: 42,
+      link: "https://www.bilibili.com/video/BV1xx411c7mD",
+      note: "",
+      tags: ["旧标签"],
+      created: "2026-01-01T00:00:00.000Z"
+    }]
+  });
+
+  await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+  const result = await dispatch({
+    type: "UPDATE_TAGS",
+    id: 42,
+    video: { platform: "bilibili", id: "BV1xx411c7mD" },
+    tags: [" 教程 ", "", "效率", "教程", null]
+  });
+  const refreshed = await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+
+  assert.deepEqual(Array.from(result.tags), ["教程", "效率"]);
+  const updateRequest = requests.find((request) => request.method === "PUT");
+  assert.deepEqual(updateRequest.body, { tags: ["教程", "效率"] });
+  assert.deepEqual(
+    Array.from(refreshed.items["bilibili:BV1xx411c7mD"].tags),
+    ["教程", "效率"]
+  );
 });
 
 test("finds a YouTube bookmark by video id", async () => {
