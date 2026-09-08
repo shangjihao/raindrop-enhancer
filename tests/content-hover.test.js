@@ -79,6 +79,14 @@ async function evaluate(client, sessionId, expression) {
   return response.result.value;
 }
 
+async function stopBrowser(browser) {
+  if (browser.exitCode === null && browser.signalCode === null) {
+    const exited = new Promise((resolve) => browser.once("exit", resolve));
+    browser.kill();
+    await exited;
+  }
+}
+
 test("note popover stays open while the pointer crosses from its trigger into the panel", async (t) => {
   const chrome = findChrome();
   if (!chrome) {
@@ -100,8 +108,8 @@ test("note popover stays open while the pointer crosses from its trigger into th
   let client;
   t.after(async () => {
     client?.close();
-    browser.kill();
-    await rm(profileDir, { recursive: true, force: true });
+    await stopBrowser(browser);
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const browserWebSocketUrl = await new Promise((resolve, reject) => {
@@ -169,4 +177,210 @@ test("note popover stays open while the pointer crosses from its trigger into th
 
   await movePointer(geometry.popoverY);
   assert.equal(await popoverDisplay(), "block");
+});
+
+test("collection picker shows hierarchy, filters, and moves the bookmark", async (t) => {
+  const chrome = findChrome();
+  if (!chrome) {
+    t.skip("Chrome or Chromium is required for the collection picker integration test");
+    return;
+  }
+
+  const profileDir = await mkdtemp(path.join(tmpdir(), "raindrop-collection-test-"));
+  const browser = spawn(chrome, [
+    "--headless=new",
+    "--disable-gpu",
+    "--no-first-run",
+    "--no-sandbox",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profileDir}`,
+    fixtureUrl
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+
+  let client;
+  t.after(async () => {
+    client?.close();
+    await stopBrowser(browser);
+    await rm(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  const browserWebSocketUrl = await new Promise((resolve, reject) => {
+    let stderr = "";
+    const timeout = setTimeout(() => reject(new Error(`Chrome did not start: ${stderr}`)), 5000);
+    browser.stderr.setEncoding("utf8");
+    browser.stderr.on("data", (chunk) => {
+      stderr += chunk;
+      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+      if (match) {
+        clearTimeout(timeout);
+        resolve(match[1]);
+      }
+    });
+    browser.once("error", reject);
+    browser.once("exit", (code) => reject(new Error(`Chrome exited early with code ${code}`)));
+  });
+
+  client = await connectToChrome(browserWebSocketUrl);
+  const { targetInfos } = await client.send("Target.getTargets");
+  const target = await waitFor(async () => {
+    const current = targetInfos.find(({ type, url }) => type === "page" && url === fixtureUrl);
+    if (current) return current;
+    const refreshed = await client.send("Target.getTargets");
+    return refreshed.targetInfos.find(({ type, url }) => type === "page" && url === fixtureUrl);
+  });
+  const { sessionId } = await client.send("Target.attachToTarget", {
+    targetId: target.targetId,
+    flatten: true
+  });
+
+  const initialTitle = await waitFor(async () => evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host')?.shadowRoot;
+    return root?.querySelector('.collection-title')?.textContent?.trim() || null;
+  })()`));
+  assert.equal(initialTitle, "阅读");
+
+  const opened = await evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    root.querySelector('.collection-button').click();
+    return true;
+  })()`);
+  assert.equal(opened, true);
+
+  const pickerState = await waitFor(async () => evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host')?.shadowRoot;
+    const input = root?.querySelector('.collection-search');
+    const options = [...(root?.querySelectorAll('.collection-option') || [])];
+    if (!input || options.length !== 5) return null;
+    return options.map((option) => ({
+      id: Number(option.dataset.collectionId),
+      depth: Number(option.dataset.depth),
+      selected: option.getAttribute('aria-selected') === 'true',
+      disabled: option.disabled
+    }));
+  })()`));
+  assert.deepEqual(pickerState, [
+    { id: -1, depth: 0, selected: false, disabled: false },
+    { id: 20, depth: 0, selected: false, disabled: false },
+    { id: 10, depth: 0, selected: false, disabled: false },
+    { id: 11, depth: 1, selected: true, disabled: false },
+    { id: 30, depth: 0, selected: false, disabled: true }
+  ]);
+
+  const filteredTitles = await evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    const input = root.querySelector('.collection-search');
+    input.value = '工作';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return [...root.querySelectorAll('.collection-option')].map((option) => option.textContent.trim());
+  })()`);
+  assert.deepEqual(filteredTitles, ["工作"]);
+
+  await evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    root.querySelector('.collection-option[data-collection-id="20"]').click();
+  })()`);
+
+  const moved = await waitFor(async () => evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host')?.shadowRoot;
+    const title = root?.querySelector('.collection-title')?.textContent?.trim();
+    if (title !== '工作') return null;
+    return {
+      title,
+      message: globalThis.__collectionUpdates?.[0]
+    };
+  })()`));
+  assert.equal(moved.title, "工作");
+  assert.equal(moved.message.type, "UPDATE_COLLECTION");
+  assert.equal(moved.message.id, 42);
+  assert.equal(moved.message.collectionId, 20);
+
+  await evaluate(client, sessionId, `(() => {
+    globalThis.__fixtureSendMessage = chrome.runtime.sendMessage;
+    globalThis.__delayedCollectionMessages = [];
+    chrome.runtime.sendMessage = (message, callback) => {
+      if (message.type === 'UPDATE_COLLECTION') {
+        globalThis.__delayedCollectionMessages.push(message);
+        globalThis.__pendingCollectionUpdate = callback;
+        return;
+      }
+      globalThis.__fixtureSendMessage(message, callback);
+    };
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    root.querySelector('.collection-button').click();
+  })()`);
+  await waitFor(async () => evaluate(client, sessionId, `Boolean(
+    document.querySelector('.raindrop-enhancer-host')?.shadowRoot?.querySelector(
+      '.collection-option[data-collection-id="11"]'
+    )
+  )`));
+  const busyState = await evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    root.querySelector('.collection-option[data-collection-id="11"]').click();
+    const search = root.querySelector('.collection-search');
+    search.value = '个人';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    root.querySelector('.collection-option[data-collection-id="10"]')?.click();
+    return {
+      searchDisabled: search.disabled,
+      closeDisabled: root.querySelector('.collection-close').disabled,
+      allOptionsDisabled: [...root.querySelectorAll('.collection-option')]
+        .every((option) => option.disabled),
+      requestCount: globalThis.__delayedCollectionMessages.length
+    };
+  })()`);
+  assert.deepEqual(busyState, {
+    searchDisabled: true,
+    closeDisabled: true,
+    allOptionsDisabled: true,
+    requestCount: 1
+  });
+  await evaluate(client, sessionId, `globalThis.__pendingCollectionUpdate({
+    ok: true,
+    collection: { id: 11, title: '阅读' }
+  })`);
+  await waitFor(async () => evaluate(client, sessionId, `(
+    document.querySelector('.raindrop-enhancer-host')?.shadowRoot
+      ?.querySelector('.collection-title')?.textContent?.trim() === '阅读'
+  )`));
+
+  await evaluate(client, sessionId, `(() => {
+    chrome.runtime.sendMessage = globalThis.__fixtureSendMessage;
+    const originalSendMessage = chrome.runtime.sendMessage;
+    chrome.runtime.sendMessage = (message, callback) => {
+      if (message.type === 'UPDATE_COLLECTION') {
+        callback({ ok: false, error: 'request_failed' });
+        return;
+      }
+      originalSendMessage(message, callback);
+    };
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    root.querySelector('.collection-button').click();
+  })()`);
+
+  await waitFor(async () => evaluate(client, sessionId, `Boolean(
+    document.querySelector('.raindrop-enhancer-host')?.shadowRoot?.querySelector(
+      '.collection-option[data-collection-id="20"]'
+    )
+  )`));
+  await evaluate(client, sessionId, `document.querySelector(
+    '.raindrop-enhancer-host'
+  ).shadowRoot.querySelector('.collection-option[data-collection-id="20"]').click()`);
+
+  const failedMove = await waitFor(async () => evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host')?.shadowRoot;
+    const error = root?.querySelector('.collection-status.error')?.textContent;
+    if (!error) return null;
+    return {
+      error,
+      retryEnabled: !root.querySelector('.collection-option[data-collection-id="20"]').disabled
+    };
+  })()`));
+  assert.equal(failedMove.error, "移动失败，请重试");
+  assert.equal(failedMove.retryEnabled, true);
+  const titleAfterFailure = await evaluate(client, sessionId, `(() => {
+    const root = document.querySelector('.raindrop-enhancer-host').shadowRoot;
+    root.querySelector('.collection-close').click();
+    return root.querySelector('.collection-title').textContent.trim();
+  })()`);
+  assert.equal(titleAfterFailure, "阅读");
 });

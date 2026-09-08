@@ -92,6 +92,7 @@
                     title: "收藏的视频",
                     note: "## 核心结论\n\n> 这一段对缓存失效策略的解释很清楚。\n\n- **缓存**需要明确有效期\n- 写入后立即更新本地索引\n- 查询失败时保持页面安静\n- 使用 `BV id` 合并重复记录\n\n详见 [Raindrop](https://raindrop.io)。\n\n[危险链接](javascript:alert(1))" + "<" + "script>window.__unsafe = true<" + "/script>",
                     tags: ["浏览器扩展", "缓存", "教程"],
+                    collection: { id: 11, title: "阅读" },
                     created: "2026-07-31T00:00:00.000Z"
                   },
                   "bilibili:BV1Q541167Qg": {
@@ -99,6 +100,7 @@
                     title: "另一条已收藏的视频",
                     note: "",
                     tags: [],
+                    collection: { id: -1, title: "未分类" },
                     created: "2026-07-30T00:00:00.000Z"
                   },
                   "bilibili:BV1ab411c7XY": {
@@ -106,6 +108,7 @@
                     title: "下一行已收藏的视频",
                     note: "",
                     tags: ["稍后看"],
+                    collection: { id: 20, title: "工作" },
                     created: "2026-07-29T00:00:00.000Z"
                   },
                   "youtube:dQw4w9WgXcQ": {
@@ -113,6 +116,7 @@
                     title: "YouTube 卡片",
                     note: "**YouTube 笔记**\n\n同一个视频的缩略图和标题链接只应产生一个蓝勾。",
                     tags: ["音乐", "YouTube"],
+                    collection: { id: 10, title: "个人" },
                     created: "2026-07-31T00:00:00.000Z"
                   }
                 }
@@ -127,6 +131,7 @@
                   title: message.title,
                   note: "",
                   tags: [],
+                  collection: { id: -1, title: "未分类" },
                   created: "2026-07-31T00:00:00.000Z"
                 }
               });
@@ -139,6 +144,19 @@
               });
               return;
             }
+            if (message.type === "GET_COLLECTIONS") {
+              callback({
+                ok: true,
+                collections: [
+                  { id: -1, title: "未分类", depth: 0, group: "", color: "#8b949e", writable: true },
+                  { id: 20, title: "工作", depth: 0, group: "默认", color: "#3178c6", writable: true },
+                  { id: 10, title: "个人", depth: 0, group: "默认", color: "#e67e22", writable: true },
+                  { id: 11, title: "阅读", depth: 1, group: "默认", color: "#9b59b6", writable: true },
+                  { id: 30, title: "团队只读", depth: 0, group: "共享", color: "#607d8b", writable: false }
+                ]
+              });
+              return;
+            }
             if (message.type === "UPDATE_NOTE") {
               callback({ ok: true, note: message.note });
               return;
@@ -147,6 +165,19 @@
               callback(new URLSearchParams(location.search).has("fail-tags")
                 ? { ok: false, error: "request_failed" }
                 : { ok: true, tags: message.tags });
+              return;
+            }
+            if (message.type === "UPDATE_COLLECTION") {
+              globalThis.__collectionUpdates = [...(globalThis.__collectionUpdates || []), message];
+              callback(new URLSearchParams(location.search).has("fail-collection")
+                ? { ok: false, error: "request_failed" }
+                : {
+                    ok: true,
+                    collection: {
+                      id: message.collectionId,
+                      title: message.collectionId === 20 ? "工作" : "未分类"
+                    }
+                  });
             }
           }
         }

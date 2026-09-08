@@ -414,7 +414,222 @@
     });
 
     actions.append(editNote);
-    view.popover.replaceChildren(note, actions, createInlineTagControl(view));
+    view.popover.replaceChildren(
+      note,
+      actions,
+      createCollectionControl(view),
+      createInlineTagControl(view)
+    );
+  }
+
+  function createCollectionControl(view) {
+    const button = document.createElement("button");
+    button.className = "collection-button";
+    button.type = "button";
+    button.setAttribute("aria-label", `收藏夹：${view.item.collection.title}`);
+
+    const icon = document.createElement("span");
+    icon.className = "collection-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.innerHTML = folderIcon();
+
+    const title = document.createElement("span");
+    title.className = "collection-title";
+    title.textContent = view.item.collection.title;
+
+    const chevron = document.createElement("span");
+    chevron.className = "collection-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    chevron.textContent = "›";
+
+    button.append(icon, title, chevron);
+    button.addEventListener("click", (event) => {
+      stopCardNavigation(event);
+      void renderCollectionPicker(view);
+    });
+    return button;
+  }
+
+  async function renderCollectionPicker(view) {
+    view.shell.classList.add("pinned");
+
+    const picker = document.createElement("span");
+    picker.className = "collection-picker";
+
+    const header = document.createElement("span");
+    header.className = "collection-picker-header";
+
+    const search = document.createElement("input");
+    search.className = "collection-search";
+    search.type = "search";
+    search.placeholder = "搜索收藏夹";
+    search.setAttribute("aria-label", "搜索收藏夹");
+
+    const close = document.createElement("button");
+    close.className = "collection-close";
+    close.type = "button";
+    close.setAttribute("aria-label", "关闭收藏夹选择器");
+    close.textContent = "×";
+    close.addEventListener("click", (event) => {
+      stopCardNavigation(event);
+      renderNotePanel(view);
+    });
+
+    const status = document.createElement("span");
+    status.className = "collection-status";
+    status.textContent = "加载收藏夹…";
+
+    const list = document.createElement("span");
+    list.className = "collection-list";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", "收藏夹");
+
+    header.append(search, close);
+    picker.append(header, status, list);
+    view.popover.replaceChildren(picker);
+    queueMicrotask(() => search.focus());
+
+    const response = await sendMessage({ type: "GET_COLLECTIONS" });
+    if (!response || !response.ok) {
+      status.className = "collection-status error";
+      status.textContent = "无法加载收藏夹";
+      return;
+    }
+
+    const collections = Array.isArray(response.collections) ? response.collections : [];
+    let busy = false;
+    status.remove();
+
+    const setPickerBusy = (value) => {
+      busy = value;
+      picker.classList.toggle("busy", value);
+      search.disabled = value;
+      close.disabled = value;
+      for (const candidate of list.querySelectorAll(".collection-option")) {
+        const candidateCollection = collections.find(({ id }) => (
+          String(id) === candidate.dataset.collectionId
+        ));
+        candidate.disabled = value || candidateCollection?.writable === false;
+      }
+    };
+
+    const renderOptions = () => {
+      const query = cleanText(search.value).toLocaleLowerCase();
+      const matches = collections.filter((collection) => (
+        !query || String(collection.title || "").toLocaleLowerCase().includes(query)
+      ));
+      list.replaceChildren();
+
+      if (!matches.length) {
+        const empty = document.createElement("span");
+        empty.className = "collection-empty";
+        empty.textContent = "没有匹配的收藏夹";
+        list.append(empty);
+        return;
+      }
+
+      let previousGroup = null;
+      for (const collection of matches) {
+        const group = String(collection.group || "");
+        if (!query && group && group !== previousGroup) {
+          const heading = document.createElement("span");
+          heading.className = "collection-group";
+          heading.textContent = group;
+          list.append(heading);
+        }
+        previousGroup = group;
+
+        const option = document.createElement("button");
+        option.className = "collection-option";
+        option.type = "button";
+        option.dataset.collectionId = String(collection.id);
+        option.dataset.depth = String(collection.depth || 0);
+        option.setAttribute("role", "option");
+        option.setAttribute("aria-selected", String(collection.id === view.item.collection.id));
+        option.disabled = busy || collection.writable === false;
+        option.style.setProperty("--collection-depth", String(collection.depth || 0));
+
+        const color = document.createElement("i");
+        color.className = "collection-color";
+        color.style.backgroundColor = collection.color || "#8b949e";
+        color.setAttribute("aria-hidden", "true");
+
+        const label = document.createElement("span");
+        label.className = "collection-option-title";
+        label.textContent = collection.title;
+
+        const selected = document.createElement("span");
+        selected.className = "collection-selected";
+        selected.setAttribute("aria-hidden", "true");
+        selected.textContent = collection.id === view.item.collection.id ? "✓" : "";
+
+        option.append(color, label, selected);
+        option.addEventListener("click", async (event) => {
+          stopCardNavigation(event);
+          if (busy) {
+            return;
+          }
+          if (collection.id === view.item.collection.id) {
+            renderNotePanel(view);
+            return;
+          }
+
+          setPickerBusy(true);
+          option.classList.add("busy");
+          selected.textContent = "…";
+
+          const updateResponse = await sendMessage({
+            type: "UPDATE_COLLECTION",
+            id: view.item.id,
+            video: view.video,
+            collectionId: collection.id
+          });
+          if (!updateResponse || !updateResponse.ok) {
+            option.classList.remove("busy");
+            selected.textContent = "";
+            setPickerBusy(false);
+            let error = picker.querySelector(".collection-status.error");
+            if (!error) {
+              error = document.createElement("span");
+              error.className = "collection-status error";
+              picker.insertBefore(error, list);
+            }
+            error.textContent = "移动失败，请重试";
+            return;
+          }
+
+          view.item = {
+            ...view.item,
+            collection: updateResponse.collection
+          };
+          renderNotePanel(view);
+        });
+        list.append(option);
+      }
+    };
+
+    search.addEventListener("input", () => {
+      if (!busy) {
+        renderOptions();
+      }
+    });
+    search.addEventListener("keydown", (event) => {
+      if (busy) {
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        renderNotePanel(view);
+      }
+      if (event.key === "Enter") {
+        const first = list.querySelector(".collection-option:not(:disabled)");
+        if (first) {
+          event.preventDefault();
+          first.click();
+        }
+      }
+    });
+    renderOptions();
   }
 
   function createInlineTagControl(view) {
@@ -878,6 +1093,10 @@
     return '<svg class="spinner" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/></svg>';
   }
 
+  function folderIcon() {
+    return '<svg viewBox="0 0 20 20"><path d="M2.8 5.3c0-1 .8-1.8 1.8-1.8h3l1.6 1.8h6.2c1 0 1.8.8 1.8 1.8v7.1c0 1-.8 1.8-1.8 1.8H4.6c-1 0-1.8-.8-1.8-1.8V5.3Z"/></svg>';
+  }
+
   function shadowStyles() {
     return `
       :host {
@@ -1032,6 +1251,136 @@
         font-weight: 600;
       }
       .edit:hover { color: #00aeec; }
+      .collection-button {
+        appearance: none;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        min-height: 38px;
+        margin-top: 11px;
+        padding: 7px 9px;
+        border: 1px solid #dfe2e5;
+        border-radius: 9px;
+        color: #18191c;
+        background: #fafbfc;
+        cursor: pointer;
+        text-align: left;
+      }
+      .collection-button:hover,
+      .collection-button:focus-visible {
+        border-color: #b9ddea;
+        background: #f2fafd;
+      }
+      .collection-button:focus-visible { outline: 3px solid rgba(0, 174, 236, .12); }
+      .collection-icon {
+        display: inline-flex;
+        width: 18px;
+        height: 18px;
+        margin-right: 8px;
+        color: #778089;
+      }
+      .collection-icon svg { width: 18px; height: 18px; fill: currentColor; }
+      .collection-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      .collection-chevron { color: #9499a0; font-size: 20px; line-height: 1; }
+      .collection-picker { display: block; }
+      .collection-picker-header { display: flex; align-items: center; gap: 7px; }
+      .collection-search {
+        display: block;
+        flex: 1;
+        min-width: 0;
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid #d8dbe0;
+        border-radius: 8px;
+        color: #18191c;
+        background: #f7f8fa;
+        outline: none;
+      }
+      .collection-search:focus { border-color: #00aeec; box-shadow: 0 0 0 3px rgba(0,174,236,.12); }
+      .collection-search:disabled { cursor: wait; opacity: .7; }
+      .collection-close {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 0;
+        border-radius: 7px;
+        color: #777d84;
+        background: transparent;
+        cursor: pointer;
+        font-size: 21px;
+      }
+      .collection-close:hover,
+      .collection-close:focus-visible { color: #18191c; background: #eef1f4; }
+      .collection-close:focus-visible { outline: 2px solid rgba(0, 174, 236, .25); }
+      .collection-close:disabled { cursor: wait; opacity: .45; }
+      .collection-status,
+      .collection-empty {
+        display: block;
+        padding: 18px 9px 10px;
+        color: #9499a0;
+        text-align: center;
+      }
+      .collection-status.error { padding: 9px 8px 2px; color: #b34a53; }
+      .collection-list {
+        display: block;
+        max-height: min(330px, 55vh);
+        margin-top: 8px;
+        padding-right: 2px;
+        overflow-y: auto;
+      }
+      .collection-group {
+        display: block;
+        padding: 9px 9px 4px;
+        color: #9499a0;
+        font-size: 11px;
+        font-weight: 650;
+      }
+      .collection-option {
+        appearance: none;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        min-height: 34px;
+        padding: 5px 8px 5px calc(8px + var(--collection-depth) * 16px);
+        border: 0;
+        border-radius: 7px;
+        color: #18191c;
+        background: transparent;
+        cursor: pointer;
+        text-align: left;
+      }
+      .collection-option:hover,
+      .collection-option:focus-visible { background: #edf8fc; }
+      .collection-option:focus-visible { outline: 2px solid rgba(0, 174, 236, .24); }
+      .collection-option[aria-selected="true"] { color: #087aa8; background: #edf8fc; }
+      .collection-option:disabled { cursor: not-allowed; opacity: .48; }
+      .collection-option.busy { cursor: wait; opacity: .72; }
+      .collection-color {
+        flex: 0 0 auto;
+        width: 10px;
+        height: 10px;
+        margin-right: 9px;
+        border-radius: 3px;
+      }
+      .collection-option-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .collection-selected { width: 18px; color: #00a4df; text-align: center; font-weight: 700; }
       .tag-control {
         position: relative;
         display: flex;

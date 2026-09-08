@@ -16,6 +16,9 @@ let indexRequest = null;
 let cachedTagCatalog = null;
 let tagCatalogCreatedAt = 0;
 let tagCatalogRequest = null;
+let cachedCollectionCatalog = null;
+let collectionCatalogCreatedAt = 0;
+let collectionCatalogRequest = null;
 
 void restrictLocalStorage();
 
@@ -58,12 +61,16 @@ async function handleMessage(message) {
       return getPageState(message);
     case "GET_TAGS":
       return getTags();
+    case "GET_COLLECTIONS":
+      return getCollections();
     case "CREATE_RAINDROP":
       return createRaindrop(message);
     case "UPDATE_NOTE":
       return updateNote(message);
     case "UPDATE_TAGS":
       return updateTags(message);
+    case "UPDATE_COLLECTION":
+      return updateCollection(message);
     default:
       return { ok: false, error: "unknown_request" };
   }
@@ -139,13 +146,16 @@ async function getPageState(message) {
     }
   }
 
-  const index = await getRaindropIndex();
+  const [index, collections] = await Promise.all([
+    getRaindropIndex(),
+    getCollectionCatalog().catch(() => [])
+  ]);
   const items = Object.create(null);
 
   for (const { video, responseKey } of requested) {
     const item = index[video.key];
     if (item) {
-      items[responseKey] = publicItem(item);
+      items[responseKey] = publicItem(item, collections);
     }
   }
 
@@ -164,7 +174,12 @@ async function createRaindrop(message) {
 
   const index = await getRaindropIndex();
   if (index[video.key]) {
-    return { ok: true, item: publicItem(index[video.key]), existed: true };
+    const collections = await getCollectionCatalog().catch(() => []);
+    return {
+      ok: true,
+      item: publicItem(index[video.key], collections),
+      existed: true
+    };
   }
 
   const title = cleanTitle(message.title) || video.id;
@@ -187,7 +202,11 @@ async function createRaindrop(message) {
   cachedIndex[video.key] = result.item;
   cacheCreatedAt = Date.now();
 
-  return { ok: true, item: publicItem(result.item), existed: false };
+  return {
+    ok: true,
+    item: publicItem(result.item, [{ id: -1, title: "未分类" }]),
+    existed: false
+  };
 }
 
 async function updateNote(message) {
@@ -256,6 +275,46 @@ async function updateTags(message) {
   return { ok: true, tags };
 }
 
+async function updateCollection(message) {
+  const id = Number(message && message.id);
+  const collectionId = Number(message && message.collectionId);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return { ok: false, error: "invalid_id" };
+  }
+  if (!Number.isSafeInteger(collectionId) || (collectionId !== -1 && collectionId <= 0)) {
+    return { ok: false, error: "invalid_collection" };
+  }
+
+  const collections = await getCollectionCatalog();
+  const collection = collections.find(({ id: candidate }) => candidate === collectionId);
+  if (!collection || collection.writable === false) {
+    return { ok: false, error: "invalid_collection" };
+  }
+
+  await apiRequest(`/raindrop/${id}`, {
+    method: "PUT",
+    body: { collection: { $id: collectionId } }
+  });
+
+  const video = RaindropVideo.normalizeVideo(message && message.video) || (
+    RaindropBV.extractBvid(message && message.bvid)
+      ? RaindropVideo.normalizeVideo({ platform: "bilibili", id: message.bvid })
+      : null
+  );
+  if (video && cachedIndex && cachedIndex[video.key] && cachedIndex[video.key]._id === id) {
+    cachedIndex[video.key] = {
+      ...cachedIndex[video.key],
+      collection: { $id: collectionId },
+      lastUpdate: new Date().toISOString()
+    };
+  }
+
+  return {
+    ok: true,
+    collection: publicCollection(collection)
+  };
+}
+
 async function getTags() {
   if (cachedTagCatalog && Date.now() - tagCatalogCreatedAt < CACHE_TTL_MS) {
     return { ok: true, tags: cachedTagCatalog };
@@ -268,6 +327,109 @@ async function getTags() {
   }
 
   return { ok: true, tags: await tagCatalogRequest };
+}
+
+async function getCollections() {
+  return { ok: true, collections: await getCollectionCatalog() };
+}
+
+async function getCollectionCatalog() {
+  if (cachedCollectionCatalog && Date.now() - collectionCatalogCreatedAt < CACHE_TTL_MS) {
+    return cachedCollectionCatalog;
+  }
+
+  if (!collectionCatalogRequest) {
+    collectionCatalogRequest = fetchCollectionCatalog().finally(() => {
+      collectionCatalogRequest = null;
+    });
+  }
+
+  return collectionCatalogRequest;
+}
+
+async function fetchCollectionCatalog() {
+  const [userResult, rootResult, childResult] = await Promise.all([
+    apiRequest("/user"),
+    apiRequest("/collections"),
+    apiRequest("/collections/childrens")
+  ]);
+  const roots = normalizeCollections(rootResult.items);
+  const children = normalizeCollections(childResult.items);
+  const rootsById = new Map(roots.map((collection) => [collection.id, collection]));
+  const childrenByParent = new Map();
+
+  for (const child of children) {
+    const siblings = childrenByParent.get(child.parentId) || [];
+    siblings.push(child);
+    childrenByParent.set(child.parentId, siblings);
+  }
+  for (const siblings of childrenByParent.values()) {
+    siblings.sort(compareCollectionOrder);
+  }
+
+  const catalog = [{
+    id: -1,
+    title: "未分类",
+    depth: 0,
+    group: "",
+    color: "#8b949e",
+    writable: true
+  }];
+  const added = new Set();
+
+  const appendBranch = (collection, depth, group, ancestry = new Set()) => {
+    if (!collection || added.has(collection.id) || ancestry.has(collection.id)) {
+      return;
+    }
+    added.add(collection.id);
+    catalog.push({ ...collection, depth, group });
+    const nextAncestry = new Set(ancestry).add(collection.id);
+    for (const child of childrenByParent.get(collection.id) || []) {
+      appendBranch(child, depth + 1, group, nextAncestry);
+    }
+  };
+
+  const groups = Array.isArray(userResult.user && userResult.user.groups)
+    ? [...userResult.user.groups].sort((left, right) => (left.sort || 0) - (right.sort || 0))
+    : [];
+  for (const group of groups) {
+    for (const rootId of Array.isArray(group.collections) ? group.collections : []) {
+      appendBranch(rootsById.get(Number(rootId)), 0, String(group.title || ""));
+    }
+  }
+  for (const root of [...roots].sort(compareCollectionOrder)) {
+    appendBranch(root, 0, "");
+  }
+
+  cachedCollectionCatalog = catalog;
+  collectionCatalogCreatedAt = Date.now();
+  return catalog;
+}
+
+function normalizeCollections(items) {
+  const collections = [];
+  for (const item of Array.isArray(items) ? items : []) {
+    const id = Number(item && item._id);
+    if (!Number.isSafeInteger(id) || id <= 0 || typeof item.title !== "string") {
+      continue;
+    }
+    const parentId = item.parent ? Number(item.parent.$id) : null;
+    collections.push({
+      id,
+      title: item.title.trim() || "未命名收藏夹",
+      parentId: Number.isSafeInteger(parentId) && parentId > 0
+        ? parentId
+        : null,
+      sort: Number.isFinite(item.sort) ? item.sort : 0,
+      color: /^#[0-9a-f]{6}$/i.test(item.color || "") ? item.color : "#8b949e",
+      writable: !item.access || ![1, 2].includes(item.access.level)
+    });
+  }
+  return collections;
+}
+
+function compareCollectionOrder(left, right) {
+  return right.sort - left.sort || left.title.localeCompare(right.title);
 }
 
 async function fetchTagCatalog() {
@@ -380,13 +542,27 @@ async function getStoredToken() {
   return raindropToken;
 }
 
-function publicItem(item) {
+function publicItem(item, collections = []) {
+  const collectionId = Number(item.collection && item.collection.$id);
+  const collection = collections.find(({ id }) => id === collectionId) || (
+    collectionId === -1
+      ? { id: -1, title: "未分类" }
+      : { id: collectionId, title: "收藏夹" }
+  );
   return {
     id: item._id,
     title: item.title || "",
     note: item.note || "",
     tags: RaindropVideo.normalizeTags(item.tags),
+    collection: publicCollection(collection),
     created: item.created || ""
+  };
+}
+
+function publicCollection(collection) {
+  return {
+    id: collection.id,
+    title: collection.title
   };
 }
 
@@ -406,6 +582,9 @@ function invalidateCache() {
   cachedTagCatalog = null;
   tagCatalogCreatedAt = 0;
   tagCatalogRequest = null;
+  cachedCollectionCatalog = null;
+  collectionCatalogCreatedAt = 0;
+  collectionCatalogRequest = null;
 }
 
 function normalizeError(error) {

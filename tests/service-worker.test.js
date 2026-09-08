@@ -9,7 +9,14 @@ const workerSource = readFileSync(
   "utf8"
 );
 
-function createWorker({ items = [], tagItems = [] } = {}) {
+function createWorker({
+  items = [],
+  tagItems = [],
+  rootCollections = [],
+  childCollections = [],
+  groups = [],
+  failCollections = false
+} = {}) {
   let messageListener;
   const stored = { raindropToken: "test-token" };
   const requests = [];
@@ -52,6 +59,16 @@ function createWorker({ items = [], tagItems = [] } = {}) {
     if (String(url).endsWith("/tags/0")) {
       return response({ result: true, items: tagItems });
     }
+    if (String(url).endsWith("/collections/childrens")) {
+      return failCollections
+        ? response({ result: false, error: "unavailable" }, 503)
+        : response({ result: true, items: childCollections });
+    }
+    if (String(url).endsWith("/collections")) {
+      return failCollections
+        ? response({ result: false, error: "unavailable" }, 503)
+        : response({ result: true, items: rootCollections });
+    }
     if (String(url).endsWith("/raindrop") && options.method === "POST") {
       return response({
         result: true,
@@ -67,7 +84,7 @@ function createWorker({ items = [], tagItems = [] } = {}) {
       return response({ result: true });
     }
     if (String(url).endsWith("/user")) {
-      return response({ result: true, user: { fullName: "Tester" } });
+      return response({ result: true, user: { fullName: "Tester", groups } });
     }
 
     return response({ result: false, error: "unexpected" }, 404);
@@ -158,6 +175,42 @@ test("creates a canonical video in Unsorted", async () => {
   assert.equal(createRequest.body.collection.$id, -1);
 });
 
+test("keeps a successful Unsorted save independent from the collection catalog", async () => {
+  const { dispatch } = createWorker({ failCollections: true });
+
+  const result = await dispatch({
+    type: "CREATE_RAINDROP",
+    video: { platform: "youtube", id: "dQw4w9WgXcQ" },
+    title: "YouTube video"
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual({ ...result.item.collection }, { id: -1, title: "未分类" });
+});
+
+test("returns an existing raindrop when the collection catalog is unavailable", async () => {
+  const { dispatch, requests } = createWorker({
+    items: [{
+      _id: 42,
+      link: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      collection: { $id: 12 },
+      created: "2026-01-01T00:00:00.000Z"
+    }],
+    failCollections: true
+  });
+
+  const result = await dispatch({
+    type: "CREATE_RAINDROP",
+    video: { platform: "youtube", id: "dQw4w9WgXcQ" },
+    title: "YouTube video"
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.existed, true);
+  assert.deepEqual({ ...result.item.collection }, { id: 12, title: "收藏夹" });
+  assert.equal(requests.some(({ method }) => method === "POST"), false);
+});
+
 test("updates only the selected raindrop note", async () => {
   const { dispatch, requests } = createWorker();
 
@@ -195,6 +248,152 @@ test("returns raindrop tags with page state", async () => {
     Array.from(result.items["bilibili:BV1xx411c7mD"].tags),
     ["浏览器扩展", "教程"]
   );
+});
+
+test("returns the current collection name with page state", async () => {
+  const { dispatch } = createWorker({
+    items: [{
+      _id: 42,
+      link: "https://www.bilibili.com/video/BV1xx411c7mD",
+      collection: { $id: 12 },
+      created: "2026-01-01T00:00:00.000Z"
+    }],
+    rootCollections: [{ _id: 12, title: "稍后观看", sort: 20 }],
+    groups: [{ title: "我的收藏", sort: 0, collections: [12] }]
+  });
+
+  const result = await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+
+  assert.deepEqual(
+    { ...result.items["bilibili:BV1xx411c7mD"].collection },
+    { id: 12, title: "稍后观看" }
+  );
+});
+
+test("keeps page state available when the collection catalog is unavailable", async () => {
+  const { dispatch } = createWorker({
+    items: [{
+      _id: 42,
+      link: "https://www.bilibili.com/video/BV1xx411c7mD",
+      collection: { $id: 12 },
+      created: "2026-01-01T00:00:00.000Z"
+    }],
+    failCollections: true
+  });
+
+  const result = await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    { ...result.items["bilibili:BV1xx411c7mD"].collection },
+    { id: 12, title: "收藏夹" }
+  );
+});
+
+test("returns Unsorted and nested collections in Raindrop account order", async () => {
+  const { dispatch, requests } = createWorker({
+    rootCollections: [
+      { _id: 10, title: "个人", parent: null, color: "#ff0000", sort: 10 },
+      { _id: 20, title: "工作", parent: null, color: "#0000ff", sort: 20 }
+    ],
+    childCollections: [
+      { _id: 11, title: "阅读", parent: { $id: 10 }, sort: 30 },
+      { _id: 12, title: "视频", parent: { $id: 10 }, sort: 20 },
+      { _id: 13, title: "前端", parent: { $id: 11 }, sort: 10 }
+    ],
+    groups: [{ title: "默认", sort: 0, collections: [20, 10] }]
+  });
+
+  const first = await dispatch({ type: "GET_COLLECTIONS" });
+  const second = await dispatch({ type: "GET_COLLECTIONS" });
+
+  assert.equal(first.ok, true);
+  assert.deepEqual(
+    Array.from(first.collections, ({ id, title, depth, group }) => ({ id, title, depth, group })),
+    [
+      { id: -1, title: "未分类", depth: 0, group: "" },
+      { id: 20, title: "工作", depth: 0, group: "默认" },
+      { id: 10, title: "个人", depth: 0, group: "默认" },
+      { id: 11, title: "阅读", depth: 1, group: "默认" },
+      { id: 13, title: "前端", depth: 2, group: "默认" },
+      { id: 12, title: "视频", depth: 1, group: "默认" }
+    ]
+  );
+  assert.deepEqual(Array.from(second.collections), Array.from(first.collections));
+  assert.equal(requests.filter(({ url }) => url.endsWith("/collections")).length, 1);
+  assert.equal(requests.filter(({ url }) => url.endsWith("/collections/childrens")).length, 1);
+  assert.equal(requests.filter(({ url }) => url.endsWith("/user")).length, 1);
+});
+
+test("moves a raindrop and updates its cached collection", async () => {
+  const { dispatch, requests } = createWorker({
+    items: [{
+      _id: 42,
+      link: "https://www.bilibili.com/video/BV1xx411c7mD",
+      collection: { $id: 10 },
+      created: "2026-01-01T00:00:00.000Z"
+    }],
+    rootCollections: [
+      { _id: 10, title: "个人", sort: 20 },
+      { _id: 20, title: "工作", sort: 10 }
+    ],
+    groups: [{ title: "默认", sort: 0, collections: [10, 20] }]
+  });
+
+  await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+  const moved = await dispatch({
+    type: "UPDATE_COLLECTION",
+    id: 42,
+    video: { platform: "bilibili", id: "BV1xx411c7mD" },
+    collectionId: 20
+  });
+  const refreshed = await dispatch({
+    type: "GET_PAGE_STATE",
+    videoKeys: ["bilibili:BV1xx411c7mD"]
+  });
+
+  assert.deepEqual({ ...moved.collection }, { id: 20, title: "工作" });
+  const updateRequest = requests.find(({ method, body }) => (
+    method === "PUT" && body && body.collection
+  ));
+  assert.deepEqual(updateRequest.body, { collection: { $id: 20 } });
+  assert.deepEqual(
+    { ...refreshed.items["bilibili:BV1xx411c7mD"].collection },
+    { id: 20, title: "工作" }
+  );
+});
+
+test("rejects moving a raindrop into a read-only collection", async () => {
+  const { dispatch, requests } = createWorker({
+    rootCollections: [{
+      _id: 30,
+      title: "团队只读",
+      sort: 10,
+      access: { level: 2, draggable: false }
+    }],
+    groups: [{ title: "共享", sort: 0, collections: [30] }]
+  });
+
+  const catalog = await dispatch({ type: "GET_COLLECTIONS" });
+  const result = await dispatch({
+    type: "UPDATE_COLLECTION",
+    id: 42,
+    video: { platform: "bilibili", id: "BV1xx411c7mD" },
+    collectionId: 30
+  });
+
+  assert.equal(catalog.collections.find(({ id }) => id === 30).writable, false);
+  assert.deepEqual({ ...result }, { ok: false, error: "invalid_collection" });
+  assert.equal(requests.some(({ method }) => method === "PUT"), false);
 });
 
 test("returns popular account tags from one cached request", async () => {
