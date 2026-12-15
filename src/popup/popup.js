@@ -76,7 +76,7 @@ async function initialize() {
   if (response && response.ok && response.hasToken) {
     tokenInput.placeholder = "已保存在本机";
     removeButton.hidden = false;
-    showStatus("已配置。打开 B 站投稿页或收藏夹即可使用。", "success");
+    showStatus("已配置。打开 B 站、YouTube 或 app.raindrop.io 即可使用。", "success");
   }
 }
 

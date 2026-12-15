@@ -11,14 +11,17 @@ const workerSource = readFileSync(
 
 function createWorker({
   items = [],
+  collectionItems = {},
+  singleItems = {},
   tagItems = [],
   rootCollections = [],
   childCollections = [],
   groups = [],
-  failCollections = false
+  failCollections = false,
+  token = "test-token"
 } = {}) {
   let messageListener;
-  const stored = { raindropToken: "test-token" };
+  const stored = token ? { raindropToken: token } : {};
   const requests = [];
 
   const chrome = {
@@ -55,6 +58,18 @@ function createWorker({
 
     if (String(url).includes("/raindrops/0?")) {
       return response({ result: true, items });
+    }
+    const collectionMatch = String(url).match(/\/raindrops\/(-?\d+)\?/);
+    if (collectionMatch) {
+      const colId = collectionMatch[1];
+      return response({ result: true, items: collectionItems[colId] || [] });
+    }
+    const singleMatch = String(url).match(/\/raindrop\/(\d+)$/);
+    if (singleMatch && options.method === "GET") {
+      const item = singleItems[singleMatch[1]];
+      return item
+        ? response({ result: true, item })
+        : response({ result: false, error: "not_found" }, 404);
     }
     if (String(url).endsWith("/tags/0")) {
       return response({ result: true, items: tagItems });
@@ -499,4 +514,104 @@ test("rejects boolean-like YouTube titles", async () => {
   assert.equal(result.ok, true);
   const createRequest = requests.find((request) => request.method === "POST");
   assert.equal(createRequest.body.title, "dQw4w9WgXcQ");
+});
+
+test("batch-fetches collection notes, falls back to single item, and caches results", async () => {
+  const { dispatch, requests } = createWorker({
+    collectionItems: {
+      "2026": [
+        { _id: 101, note: "## First\n\n- item one" },
+        { _id: 102, note: "Second **note**" }
+      ]
+    },
+    singleItems: {
+      "103": { _id: 103, note: "> Third note on page 2" }
+    }
+  });
+
+  const first = await dispatch({
+    type: "GET_RAINDROP_NOTES",
+    collectionId: 2026,
+    ids: [101, 102, 103]
+  });
+
+  assert.equal(first.ok, true);
+  assert.equal(first.notes[101], "## First\n\n- item one");
+  assert.equal(first.notes[102], "Second **note**");
+  assert.equal(first.notes[103], "> Third note on page 2");
+  assert.equal(requests.length, 2);
+  assert.ok(requests[0].url.includes("/raindrops/2026?"));
+  assert.ok(requests[1].url.endsWith("/raindrop/103"));
+
+  // Second call hits cache with zero extra requests.
+  const second = await dispatch({
+    type: "GET_RAINDROP_NOTES",
+    collectionId: 2026,
+    ids: [101, 103]
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.notes[101], "## First\n\n- item one");
+  assert.equal(second.notes[103], "> Third note on page 2");
+  assert.equal(requests.length, 2);
+});
+
+test("forceRefresh re-fetches updated note directly", async () => {
+  const singleItems = {
+    "101": { _id: 101, note: "Initial note" }
+  };
+  const { dispatch, requests } = createWorker({ singleItems });
+
+  const first = await dispatch({
+    type: "GET_RAINDROP_NOTES",
+    ids: [101]
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.notes[101], "Initial note");
+  assert.equal(requests.length, 1);
+
+  singleItems["101"] = { _id: 101, note: "### Updated note" };
+  const refreshed = await dispatch({
+    type: "GET_RAINDROP_NOTES",
+    ids: [101],
+    forceRefresh: true
+  });
+  assert.equal(refreshed.ok, true);
+  assert.equal(refreshed.notes[101], "### Updated note");
+  assert.equal(requests.length, 2);
+});
+
+test("returns missing_token when fetching notes without a configured token", async () => {
+  const { dispatch, requests } = createWorker({ token: "" });
+
+  const result = await dispatch({
+    type: "GET_RAINDROP_NOTES",
+    ids: [101]
+  });
+
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "missing_token");
+  assert.equal(requests.length, 0);
+});
+
+test("fetches a single raindrop item with note and normalized tags", async () => {
+  const { dispatch } = createWorker({
+    singleItems: {
+      "202": {
+        _id: 202,
+        title: "Article title",
+        note: "## Key takeaway",
+        tags: ["Reading", " Reading ", "AI"]
+      }
+    }
+  });
+
+  const result = await dispatch({
+    type: "GET_RAINDROP_ITEM",
+    id: 202
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.item.id, 202);
+  assert.equal(result.item.note, "## Key takeaway");
+  assert.deepEqual(Array.from(result.item.tags), ["Reading", "AI"]);
 });

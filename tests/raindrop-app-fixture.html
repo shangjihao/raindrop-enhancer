@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Raindrop App Note Fixture</title>
+    <style>
+      :root {
+        --background-color: #ffffff;
+        --primary-text-color: #1f2328;
+        --secondary-text-color: #656d76;
+        --accent-color: #0b7dda;
+        --primary-font-size: 14px;
+        --title-font-size: 15px;
+        --padding-mini: 6px;
+        --padding-medium: 16px;
+      }
+      body {
+        margin: 0;
+        padding: 32px;
+        font-family: "PingFang SC", system-ui, sans-serif;
+        background: var(--background-color);
+        color: var(--primary-text-color);
+      }
+      /* Mirrors Raindrop.io view.module.styl rules */
+      .element-ab12 {
+        position: relative;
+        display: grid;
+        grid-template-columns: 56px 1fr;
+        gap: 16px;
+        padding: 16px;
+        border-bottom: 1px solid #eee;
+      }
+      .about-cd34 {
+        flex: 1;
+        display: grid;
+        gap: 4px;
+      }
+      .about-cd34 em {
+        font-weight: bold;
+        font-style: normal;
+      }
+      .title-ef56 {
+        font-weight: 500;
+        font-size: var(--title-font-size);
+      }
+      .description-gh78 {
+        display: flex;
+        flex-direction: column;
+        font-size: var(--primary-font-size);
+        overflow: hidden;
+      }
+      .note-ij90 {
+        display: -webkit-box;
+        line-clamp: 5;
+        -webkit-line-clamp: 5;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        margin: 0;
+      }
+      .note-ij90 img,
+      .note-ij90 hr {
+        display: none;
+      }
+      .note-ij90 h1,
+      .note-ij90 h2,
+      .note-ij90 h3 {
+        font-size: 100%;
+      }
+      .note-ij90 * {
+        margin: 0;
+      }
+      .permalink-kl12 {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+      }
+
+      /* Mirrors Raindrop.io splitview + reader + expanded highlights */
+      .splitview-sp01 {
+        display: flex;
+        flex-direction: row;
+        width: 100%;
+        height: 520px;
+        margin-top: 24px;
+        border: 1px solid #e5e7eb;
+        overflow: hidden;
+      }
+      .svSidebar {
+        width: 240px;
+        min-width: 200px;
+        border-right: 1px solid #e5e7eb;
+        background: #f9fafb;
+      }
+      .splitview-sp01:not(.s-sp02) .svSidebar {
+        visibility: hidden;
+        position: absolute;
+        left: -100vw;
+      }
+      .svSidebarCloseButton {
+        display: none;
+      }
+      .svMain {
+        width: 260px;
+        border-right: 1px solid #e5e7eb;
+        background: #ffffff;
+      }
+      .svReader {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: auto;
+        background: #ffffff;
+      }
+      .svReaderHeader {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 12px;
+        border-bottom: 1px solid #eee;
+      }
+      .content-rd01 {
+        flex: 1;
+        padding: 16px;
+      }
+      .wrap-hl01 {
+        max-height: 50vh;
+        overflow-y: auto;
+      }
+      .items-hl02 {
+        max-width: 16rem;
+        margin: 0 auto;
+      }
+      .text-hl03 {
+        position: relative;
+        padding-left: 12px;
+      }
+      .text-hl03::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 3px;
+        bottom: 3px;
+        width: 3px;
+        background: var(--highlight-color, #ffee00);
+      }
+    </style>
+    <link rel="stylesheet" href="../src/raindrop-app.css">
+    <script>
+      window.__messageLog = [];
+      window.__permalinkClicks = 0;
+      window.__highlightScrollClicks = 0;
+      window.__sidebarToggles = 0;
+      window.__toggleSidebar = function () {
+        window.__sidebarToggles += 1;
+        document.getElementById("splitview").classList.toggle("s-sp02");
+      };
+      window.__mockTags = {
+        "101": ["Real Talk", "Career"]
+      };
+      window.__savedHighlightsHtml = "";
+      window.__closeHighlights = function () {
+        const reader = document.getElementById("reader");
+        const wrap = reader.querySelector(".wrap-hl01");
+        if (wrap) {
+          window.__savedHighlightsHtml = wrap.outerHTML;
+          const footer = document.createElement("div");
+          footer.className = "footer-hl05";
+          footer.innerHTML = '<div role="button" tabindex="0" onclick="window.__openHighlights()">2 Highlights</div>';
+          wrap.replaceWith(footer);
+        }
+      };
+      window.__openHighlights = function () {
+        const reader = document.getElementById("reader");
+        const footer = reader.querySelector(".footer-hl05");
+        if (footer && window.__savedHighlightsHtml) {
+          const tpl = document.createElement("template");
+          tpl.innerHTML = window.__savedHighlightsHtml;
+          footer.replaceWith(tpl.content.firstElementChild);
+        }
+      };
+      window.__mockNotes = {
+        "101": [
+          "### 工作的价值感",
+          "",
+          "里面谈到了工作、职业发展、对 LLM 的思考，*非常真实*，和我很多感觉类似。",
+          "",
+          "> 职业生涯很长，要耐心，不要着急，慢慢摸索自己要去的方向。",
+          "",
+          "- **核心观点**：先建立长期主义视角",
+          "- [x] 回顾今年的关键决定",
+          "- [ ] 整理下一阶段的阅读清单",
+          "",
+          "---",
+          "",
+          "参考链接：[Raindrop](https://raindrop.io) 与 ~~旧观念~~，代码 `const focus = true;`。",
+          "",
+          "| 维度 | 说明 |",
+          "| --- | --- |",
+          "| 深度 | 持续积累 |",
+          "",
+          "[危险链接](javascript:alert(1))<script>window.__xss = true;<" + "/script>"
+        ].join("\n")
+      };
+
+      globalThis.chrome = {
+        runtime: {
+          lastError: null,
+          sendMessage(message, callback) {
+            window.__messageLog.push(message);
+            if (message.type === "GET_RAINDROP_NOTES") {
+              const notes = {};
+              for (const id of message.ids || []) {
+                if (window.__mockNotes[String(id)] !== undefined) {
+                  notes[id] = window.__mockNotes[String(id)];
+                }
+              }
+              callback({ ok: true, notes });
+              return;
+            }
+            if (message.type === "GET_RAINDROP_ITEM") {
+              const key = String(message.id);
+              callback({
+                ok: true,
+                item: {
+                  id: message.id,
+                  title: "无辄的栈 Zack Wu",
+                  note: window.__mockNotes[key] || "",
+                  tags: window.__mockTags[key] || []
+                }
+              });
+              return;
+            }
+            if (message.type === "UPDATE_NOTE") {
+              window.__mockNotes[String(message.id)] = message.note;
+              callback({ ok: true, note: message.note });
+              return;
+            }
+            if (message.type === "UPDATE_TAGS") {
+              window.__mockTags[String(message.id)] = message.tags;
+              callback({ ok: true, tags: message.tags });
+              return;
+            }
+            callback({ ok: false, error: "unexpected" });
+          }
+        }
+      };
+    </script>
+  </head>
+  <body>
+    <div id="list">
+      <article role="listitem" data-id="101" class="element-ab12 list-mn34">
+        <div class="cover-op56"></div>
+        <div class="about-cd34">
+          <div class="title-ef56">无辄的栈 Zack Wu：二十六岁，长期主义与追星逐月</div>
+          <div class="description-gh78">
+            <div class="note-ij90">
+              <p>工作的价值感</p>
+              <p>里面谈到了工作、职业发展、对 LLM 的思考…</p>
+            </div>
+          </div>
+        </div>
+        <a
+          class="permalink-kl12"
+          href="https://zackwu.com/post"
+          onclick="event.preventDefault(); window.__permalinkClicks += 1;"
+        >无辄的栈</a>
+      </article>
+    </div>
+
+    <div id="splitview" class="splitview-sp01 s-sp02 r-sp03">
+      <aside class="svSidebar">
+        <div class="header-hd01">
+          <div class="firstAction-fa01 svSidebarCloseButton">
+            <div role="button" tabindex="0" class="button-bt01" onclick="window.__toggleSidebar()">Close</div>
+          </div>
+          <span>Collections</span>
+        </div>
+      </aside>
+      <main class="svMain">
+        <div class="header-hd01 svMainHeader">
+          <div class="firstAction-fa01 svSidebarShowButton">
+            <div role="button" tabindex="0" class="button-bt01" onclick="window.__toggleSidebar()">Menu</div>
+          </div>
+        </div>
+      </main>
+      <aside id="reader" class="svReader" data-fullscreen="false" data-item-id="101">
+        <div class="header-hd01 svReaderHeader">
+          <div role="button" tabindex="0" class="button-bt01">Close</div>
+          <div role="button" tabindex="0" class="button-bt01 svReaderFullscreenButton">Fullscreen</div>
+        </div>
+        <div class="content-rd01">
+          <p>Article body content for reader layout verification.</p>
+        </div>
+        <div class="wrap-hl01">
+          <div class="header-hd01">
+            <div>2 Highlights</div>
+            <div role="button" tabindex="0" id="close-highlights" onclick="window.__closeHighlights()">×</div>
+          </div>
+          <div class="items-hl02">
+            <form class="item-hl04">
+              <div
+                class="text-hl03"
+                style="--highlight-color: #ffee00"
+                data-clickable="true"
+                onclick="window.__highlightScrollClicks += 1;"
+              >我看到，一个老外预测，以后的商业模式可能是服务卖给 AI 公司。</div>
+            </form>
+            <form class="item-hl04">
+              <div
+                class="text-hl03"
+                style="--highlight-color: #80c8ff"
+                data-clickable="true"
+                onclick="window.__highlightScrollClicks += 1;"
+              >DeepSeek R1 会显示推理过程。</div>
+            </form>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <script src="../src/vendor/marked.umd.js"></script>
+    <script src="../src/markdown.js"></script>
+    <script src="../src/raindrop-app.js"></script>
+  </body>
+</html>

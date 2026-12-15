@@ -3,7 +3,7 @@
   "name": "Raindrop Video Enhancer",
   "short_name": "Raindrop 视频",
   "version": "0.2.0",
-  "description": "在 Bilibili 和 YouTube 视频列表中查看 Raindrop 收藏状态与笔记，并直接收藏或编辑笔记。",
+  "description": "在 Bilibili 和 YouTube 视频列表中查看 Raindrop 收藏状态与笔记，并优化 app.raindrop.io 的完整笔记与 Markdown 渲染。",
   "permissions": [
     "storage"
   ],
@@ -38,11 +38,26 @@
       ],
       "js": [
         "src/vendor/marked.umd.js",
+        "src/markdown.js",
         "src/bv.js",
         "src/content.js"
       ],
       "css": [
         "src/content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.raindrop.io/*"
+      ],
+      "js": [
+        "src/vendor/marked.umd.js",
+        "src/markdown.js",
+        "src/raindrop-app.js"
+      ],
+      "css": [
+        "src/raindrop-app.css"
       ],
       "run_at": "document_idle"
     }

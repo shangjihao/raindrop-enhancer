@@ -1,0 +1,644 @@
+/* Full-note display and refined GFM Markdown styling for app.raindrop.io */
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"],
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"],
+article[role="listitem"][data-id] .re-rd-note {
+  display: block !important;
+  -webkit-line-clamp: unset !important;
+  line-clamp: unset !important;
+  -webkit-box-orient: initial !important;
+  overflow: visible !important;
+  max-height: none !important;
+  margin: 6px 0 8px !important;
+  padding: 10px 14px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(128, 128, 128, 0.16) !important;
+  border-color: color-mix(in srgb, var(--primary-text-color, #1f2328) 10%, transparent) !important;
+  border-left: 3px solid var(--accent-color, #0b7dda) !important;
+  border-left-color: color-mix(in srgb, var(--accent-color, #0b7dda) 55%, transparent) !important;
+  background: rgba(128, 128, 128, 0.05) !important;
+  background: color-mix(in srgb, var(--primary-text-color, #1f2328) 3.2%, transparent) !important;
+  color: var(--primary-text-color, inherit) !important;
+  font-size: var(--primary-font-size, 14px) !important;
+  line-height: 1.65 !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+/* Slightly tighter note surface in compact card views */
+article[role="listitem"][data-id][class*="grid-"] .re-rd-note,
+article[role="listitem"][data-id][class*="masonry-"] .re-rd-note {
+  padding: 8px 11px !important;
+  margin: 5px 0 6px !important;
+}
+
+/* Keep legibility when a bookmark row is focused/active in Raindrop */
+article[role="listitem"][data-id]:focus-within:not([class*="selectModeEnabled-"]) [class*="description-"] > [class^="note-"],
+article[role="listitem"][data-id]:focus-within:not([class*="selectModeEnabled-"]) [class*="description-"] > [class*=" note-"],
+article[role="listitem"][data-id]:focus-within:not([class*="selectModeEnabled-"]) .re-rd-note {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  border-left-color: rgba(255, 255, 255, 0.78) !important;
+}
+
+/* Respect Raindrop's built-in "Hide Note" view toggle */
+.hide-note article[role="listitem"][data-id] [class*="description-"] > [class^="note-"],
+.hide-note article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"],
+.hide-note article[role="listitem"][data-id] .re-rd-note {
+  display: none !important;
+}
+
+/* Markdown typography (works for both Raindrop's initial HTML and our full GFM render) */
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] > :first-child,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] > :first-child,
+article[role="listitem"][data-id] .re-rd-note .re-rd-note-body > :first-child {
+  margin-top: 0 !important;
+}
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] > :last-child,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] > :last-child,
+article[role="listitem"][data-id] .re-rd-note .re-rd-note-body > :last-child {
+  margin-bottom: 0 !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note .re-rd-note-body {
+  display: block;
+}
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] p,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] p,
+article[role="listitem"][data-id] .re-rd-note p {
+  margin: 0.5em 0 !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note h1,
+article[role="listitem"][data-id] .re-rd-note h2,
+article[role="listitem"][data-id] .re-rd-note h3,
+article[role="listitem"][data-id] .re-rd-note h4,
+article[role="listitem"][data-id] .re-rd-note h5,
+article[role="listitem"][data-id] .re-rd-note h6 {
+  margin: 0.85em 0 0.38em !important;
+  line-height: 1.35 !important;
+  font-weight: 650 !important;
+  color: inherit !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note h1 {
+  font-size: 1.24em !important;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+
+article[role="listitem"][data-id] .re-rd-note h2 {
+  font-size: 1.14em !important;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+
+article[role="listitem"][data-id] .re-rd-note h3 {
+  font-size: 1.06em !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note h4,
+article[role="listitem"][data-id] .re-rd-note h5,
+article[role="listitem"][data-id] .re-rd-note h6 {
+  font-size: 1em !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note strong,
+article[role="listitem"][data-id] .re-rd-note b {
+  font-weight: 650 !important;
+}
+
+/* Restore true italic inside Markdown notes (Raindrop's .about em forces bold/normal) */
+article[role="listitem"][data-id] .re-rd-note .re-rd-note-body em,
+article[role="listitem"][data-id] .re-rd-note .re-rd-note-body i {
+  font-style: italic !important;
+  font-weight: inherit !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note del {
+  opacity: 0.68;
+  text-decoration: line-through;
+}
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] ul,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] ul,
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] ol,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] ol,
+article[role="listitem"][data-id] .re-rd-note ul,
+article[role="listitem"][data-id] .re-rd-note ol {
+  margin: 0.45em 0 !important;
+  padding-inline-start: 1.5em !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note ul {
+  list-style: disc !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note ul ul {
+  list-style: circle !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note ol {
+  list-style: decimal !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note li {
+  margin: 0.2em 0 !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note li > p {
+  margin: 0.25em 0 !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note li:has(> input[type="checkbox"]) {
+  list-style: none !important;
+  margin-inline-start: -1.3em !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note input[type="checkbox"] {
+  margin: 0 0.45em 0 0 !important;
+  vertical-align: middle;
+  accent-color: var(--accent-color, #0b7dda);
+}
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] blockquote,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] blockquote,
+article[role="listitem"][data-id] .re-rd-note blockquote {
+  margin: 0.55em 0 !important;
+  padding: 0.2em 0 0.2em 0.9em !important;
+  border-left: 3px solid color-mix(in srgb, currentColor 24%, transparent) !important;
+  color: var(--secondary-text-color, inherit) !important;
+}
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] code,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] code,
+article[role="listitem"][data-id] .re-rd-note code {
+  padding: 0.12em 0.4em !important;
+  border-radius: 4px !important;
+  background: color-mix(in srgb, currentColor 8%, transparent) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 0.88em !important;
+  white-space: break-spaces;
+}
+
+article[role="listitem"][data-id] [class*="description-"] > [class^="note-"] pre,
+article[role="listitem"][data-id] [class*="description-"] > [class*=" note-"] pre,
+article[role="listitem"][data-id] .re-rd-note pre {
+  margin: 0.55em 0 !important;
+  padding: 10px 12px !important;
+  overflow-x: auto !important;
+  border-radius: 7px !important;
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent) !important;
+  background: color-mix(in srgb, currentColor 6%, transparent) !important;
+  line-height: 1.5 !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note pre code {
+  padding: 0 !important;
+  background: transparent !important;
+  font-size: 0.86em !important;
+  white-space: pre !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note a {
+  position: relative !important;
+  z-index: 2 !important;
+  color: var(--accent-color, #0b7dda) !important;
+  text-decoration: underline !important;
+  text-decoration-color: color-mix(in srgb, currentColor 42%, transparent) !important;
+  text-underline-offset: 2px !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note a:hover {
+  text-decoration-color: currentColor !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note hr {
+  display: block !important;
+  margin: 0.75em 0 !important;
+  border: 0 !important;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent) !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note img {
+  display: block !important;
+  max-width: 100% !important;
+  max-height: 360px !important;
+  height: auto !important;
+  margin: 0.55em 0 !important;
+  border-radius: 6px !important;
+  object-fit: contain;
+}
+
+article[role="listitem"][data-id] .re-rd-note table {
+  display: block !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  margin: 0.55em 0 !important;
+  border-collapse: collapse !important;
+  font-size: 0.92em !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note th,
+article[role="listitem"][data-id] .re-rd-note td {
+  padding: 5px 9px !important;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent) !important;
+  text-align: left !important;
+}
+
+article[role="listitem"][data-id] .re-rd-note th {
+  font-weight: 650 !important;
+  background: color-mix(in srgb, currentColor 5%, transparent) !important;
+}
+
+/* ==========================================================================
+   Matter-inspired right-side Highlights pane in SplitView Reader (.svReader)
+   ========================================================================== */
+
+.svReader.re-rd-highlights-open {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) clamp(290px, 32%, 390px) !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  overflow: hidden !important;
+}
+
+.svReader.re-rd-highlights-open > .svReaderHeader {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  min-width: 0 !important;
+}
+
+.svReader.re-rd-highlights-open > [class^="content-"],
+.svReader.re-rd-highlights-open > [class*=" content-"] {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: auto !important;
+}
+
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane {
+  grid-column: 2 !important;
+  grid-row: 1 / -1 !important;
+  z-index: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  border-left: 1px solid rgba(128, 128, 128, 0.16) !important;
+  border-left-color: color-mix(in srgb, var(--primary-text-color, #1f2328) 10%, transparent) !important;
+  box-shadow: none !important;
+  background: var(--background-color, #ffffff) !important;
+}
+
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > header,
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > [class^="header-"],
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > [class*=" header-"],
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > .re-rd-notebook-header {
+  order: 0 !important;
+  flex: 0 0 auto !important;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.12) !important;
+  border-bottom-color: color-mix(in srgb, var(--primary-text-color, #1f2328) 8%, transparent) !important;
+}
+
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > .re-rd-bookmark-editor {
+  order: 1 !important;
+  flex: 0 0 auto !important;
+  padding: 12px 14px 10px !important;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.1) !important;
+  border-bottom-color: color-mix(in srgb, var(--primary-text-color, #1f2328) 8%, transparent) !important;
+}
+
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > [class^="items-"],
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > [class*=" items-"],
+.svReader.re-rd-highlights-open > .re-rd-highlights-pane > .re-rd-notebook-empty {
+  order: 2 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  max-width: none !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 10px 16px 28px !important;
+  box-sizing: border-box !important;
+}
+
+.re-rd-notebook-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 10px 0 16px;
+}
+
+.re-rd-notebook-title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--primary-text-color, #1f2328);
+}
+
+.re-rd-notebook-empty {
+  color: var(--secondary-text-color, #656d76);
+  font-size: 13px;
+  text-align: center;
+  padding-top: 28px !important;
+}
+
+/* Inline Bookmark Note & Tags editor at the top of the Highlights pane */
+.re-rd-editor-note-preview {
+  min-height: 40px;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--primary-text-color, #1f2328) 8%, transparent);
+  background: color-mix(in srgb, var(--primary-text-color, #1f2328) 3.5%, transparent);
+  color: var(--primary-text-color, inherit);
+  font-size: 13.5px;
+  line-height: 1.6;
+  cursor: text;
+  overflow-wrap: anywhere;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.re-rd-editor-note-preview:hover,
+.re-rd-editor-note-preview:focus-visible {
+  border-color: color-mix(in srgb, var(--accent-color, #0b7dda) 40%, transparent);
+  background: color-mix(in srgb, var(--primary-text-color, #1f2328) 5%, transparent);
+  outline: none;
+}
+
+.re-rd-editor-note-preview.is-empty {
+  color: var(--secondary-text-color, #656d76);
+}
+
+.re-rd-editor-note-preview > :first-child { margin-top: 0; }
+.re-rd-editor-note-preview > :last-child { margin-bottom: 0; }
+.re-rd-editor-note-preview p { margin: 0.45em 0; }
+.re-rd-editor-note-preview h1,
+.re-rd-editor-note-preview h2,
+.re-rd-editor-note-preview h3 {
+  margin: 0.65em 0 0.3em;
+  font-size: 1.08em;
+  font-weight: 650;
+}
+.re-rd-editor-note-preview ul,
+.re-rd-editor-note-preview ol {
+  margin: 0.4em 0;
+  padding-inline-start: 1.4em;
+}
+.re-rd-editor-note-preview blockquote {
+  margin: 0.45em 0;
+  padding-left: 0.75em;
+  border-left: 3px solid color-mix(in srgb, currentColor 24%, transparent);
+  color: var(--secondary-text-color, inherit);
+}
+.re-rd-editor-note-preview code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+}
+.re-rd-editor-note-preview a {
+  color: var(--accent-color, #0b7dda);
+  text-decoration: underline;
+}
+
+.re-rd-editor-textarea {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  max-height: 260px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent-color, #0b7dda) 60%, transparent);
+  background: var(--background-color, #ffffff);
+  color: var(--primary-text-color, inherit);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color, #0b7dda) 12%, transparent);
+}
+
+.re-rd-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.re-rd-editor-status {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--secondary-text-color, #656d76);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.re-rd-editor-status.is-error {
+  color: #cf222e;
+}
+
+.re-rd-editor-btn {
+  appearance: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--primary-text-color, #1f2328) 16%, transparent);
+  background: transparent;
+  color: var(--primary-text-color, inherit);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.re-rd-editor-btn:hover {
+  background: color-mix(in srgb, var(--primary-text-color, #1f2328) 6%, transparent);
+}
+
+.re-rd-editor-btn.is-primary {
+  border-color: var(--accent-color, #0b7dda);
+  background: var(--accent-color, #0b7dda);
+  color: #ffffff;
+}
+
+.re-rd-editor-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.re-rd-editor-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.re-rd-editor-tag-chips {
+  display: contents;
+}
+
+.re-rd-editor-tag {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent-color, #0b7dda) 28%, transparent);
+  background: color-mix(in srgb, var(--accent-color, #0b7dda) 8%, transparent);
+  color: var(--accent-color, #0b7dda);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.re-rd-editor-tag:hover {
+  border-color: rgba(207, 34, 46, 0.4);
+  background: rgba(207, 34, 46, 0.08);
+  color: #cf222e;
+}
+
+.re-rd-editor-tag-x {
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+.re-rd-editor-tag-input {
+  flex: 1 1 80px;
+  min-width: 72px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text-color, inherit);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.re-rd-editor-tag-input::placeholder {
+  color: var(--secondary-text-color, #656d76);
+}
+
+/* Matter-style highlight cards inside the right pane */
+.svReader.re-rd-highlights-open .re-rd-highlights-pane form[class^="item-"],
+.svReader.re-rd-highlights-open .re-rd-highlights-pane form[class*=" item-"] {
+  padding: 13px 2px 15px !important;
+  gap: 8px !important;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.1) !important;
+  border-bottom-color: color-mix(in srgb, var(--primary-text-color, #1f2328) 7%, transparent) !important;
+  background: transparent !important;
+}
+
+.svReader.re-rd-highlights-open .re-rd-highlights-pane form[class^="item-"]:last-child,
+.svReader.re-rd-highlights-open .re-rd-highlights-pane form[class*=" item-"]:last-child {
+  border-bottom: 0 !important;
+}
+
+.svReader.re-rd-highlights-open .re-rd-highlights-pane form[class^="item-"]:focus-within,
+.svReader.re-rd-highlights-open .re-rd-highlights-pane form[class*=" item-"]:focus-within {
+  background: color-mix(in srgb, var(--primary-text-color, #1f2328) 3%, transparent) !important;
+  border-radius: 8px !important;
+  padding-inline: 8px !important;
+  margin-inline: -6px !important;
+}
+
+.svReader.re-rd-highlights-open .re-rd-highlights-pane [class^="text-"],
+.svReader.re-rd-highlights-open .re-rd-highlights-pane [class*=" text-"] {
+  padding: 8px 11px !important;
+  border-radius: 6px !important;
+  background: rgba(255, 223, 64, 0.24) !important;
+  background: color-mix(in srgb, var(--highlight-color, #ffdf40) 24%, transparent) !important;
+  color: var(--primary-text-color, inherit) !important;
+  font-size: 13.5px !important;
+  line-height: 1.65 !important;
+  transition: background 120ms ease !important;
+}
+
+.svReader.re-rd-highlights-open .re-rd-highlights-pane [class^="text-"]::before,
+.svReader.re-rd-highlights-open .re-rd-highlights-pane [class*=" text-"]::before {
+  display: none !important;
+}
+
+.svReader.re-rd-highlights-open .re-rd-highlights-pane [class^="text-"][data-clickable="true"]:hover,
+.svReader.re-rd-highlights-open .re-rd-highlights-pane [class*=" text-"][data-clickable="true"]:hover {
+  background: color-mix(in srgb, var(--highlight-color, #ffdf40) 36%, transparent) !important;
+}
+
+/* Fall back to stacked layout on very narrow viewports */
+@media screen and (max-width: 700px) {
+  .svReader.re-rd-highlights-open {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: auto !important;
+  }
+
+  .svReader.re-rd-highlights-open > .re-rd-highlights-pane {
+    height: auto !important;
+    max-height: 50vh !important;
+    border-left: 0 !important;
+  }
+}
+
+/* ==========================================================================
+   Collapsible Left Sidebar (.svSidebar) toggle buttons
+   ========================================================================== */
+
+.re-rd-sidebar-toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--secondary-text-color, #656d76);
+  background: transparent;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.re-rd-sidebar-toggle:hover,
+.re-rd-sidebar-toggle:focus-visible {
+  color: var(--primary-text-color, #1f2328);
+  background: color-mix(in srgb, var(--primary-text-color, #1f2328) 8%, transparent);
+}
+
+.re-rd-sidebar-toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color, #0b7dda) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.re-rd-highlights-toggle[aria-pressed="true"] {
+  color: var(--accent-color, #0b7dda);
+  background: color-mix(in srgb, var(--accent-color, #0b7dda) 12%, transparent);
+}
+
+.re-rd-sidebar-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

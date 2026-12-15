@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/vendor/marked.umd.js && node --check src/bv.js && node --check src/service-worker.js && node --check src/content.js && node --check src/popup/popup.js"
+    "check": "node --check src/vendor/marked.umd.js && node --check src/markdown.js && node --check src/bv.js && node --check src/service-worker.js && node --check src/content.js && node --check src/raindrop-app.js && node --check src/popup/popup.js"
   }
 }

@@ -4,6 +4,8 @@ const API_BASE = "https://api.raindrop.io/rest/v1";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_PAGES = 200;
 const PAGE_SIZE = 50;
+const COLLECTION_NOTES_COOLDOWN_MS = 30 * 1000;
+const NOTE_FETCH_CONCURRENCY = 4;
 const VIDEO_SEARCHES = [
   "link:bilibili.com/video/",
   "link:youtube.com/",
@@ -19,6 +21,8 @@ let tagCatalogRequest = null;
 let cachedCollectionCatalog = null;
 let collectionCatalogCreatedAt = 0;
 let collectionCatalogRequest = null;
+const noteCache = new Map();
+const collectionNoteFetchAt = new Map();
 
 void restrictLocalStorage();
 
@@ -59,6 +63,10 @@ async function handleMessage(message) {
       return testToken(message.token);
     case "GET_PAGE_STATE":
       return getPageState(message);
+    case "GET_RAINDROP_NOTES":
+      return getRaindropNotes(message);
+    case "GET_RAINDROP_ITEM":
+      return getRaindropItem(message);
     case "GET_TAGS":
       return getTags();
     case "GET_COLLECTIONS":
@@ -162,6 +170,169 @@ async function getPageState(message) {
   return { ok: true, items };
 }
 
+async function getRaindropNotes(message) {
+  const rawIds = Array.isArray(message && message.ids) ? message.ids : [];
+  const ids = [];
+  const seen = new Set();
+
+  for (const rawId of rawIds) {
+    const id = Number(rawId);
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    ids.push(id);
+    if (ids.length >= 100) {
+      break;
+    }
+  }
+
+  if (!ids.length) {
+    return { ok: true, notes: Object.create(null) };
+  }
+
+  const token = await getStoredToken();
+  if (!token) {
+    return { ok: false, error: "missing_token" };
+  }
+
+  const forceRefresh = Boolean(message && message.forceRefresh);
+  const now = Date.now();
+  const notes = Object.create(null);
+  let missingIds = [];
+
+  for (const id of ids) {
+    const cached = !forceRefresh ? noteCache.get(id) : null;
+    if (cached && now - cached.cachedAt < CACHE_TTL_MS) {
+      notes[id] = cached.note;
+    } else {
+      missingIds.push(id);
+    }
+  }
+
+  const collectionId = normalizeNoteCollectionId(message && message.collectionId);
+  if (
+    !forceRefresh &&
+    collectionId !== null &&
+    missingIds.length >= 2 &&
+    now - (collectionNoteFetchAt.get(collectionId) || 0) >= COLLECTION_NOTES_COOLDOWN_MS
+  ) {
+    collectionNoteFetchAt.set(collectionId, now);
+    try {
+      const query = new URLSearchParams({
+        perpage: String(PAGE_SIZE),
+        page: "0"
+      });
+      const result = await apiRequest(`/raindrops/${collectionId}?${query}`, { token });
+      const fetchedAt = Date.now();
+      for (const item of Array.isArray(result.items) ? result.items : []) {
+        const itemId = Number(item && item._id);
+        if (!Number.isSafeInteger(itemId) || itemId <= 0) {
+          continue;
+        }
+        const noteText = typeof item.note === "string" ? item.note : "";
+        noteCache.set(itemId, { note: noteText, cachedAt: fetchedAt });
+      }
+      const stillMissing = [];
+      for (const id of missingIds) {
+        const entry = noteCache.get(id);
+        if (entry && fetchedAt - entry.cachedAt < CACHE_TTL_MS) {
+          notes[id] = entry.note;
+        } else {
+          stillMissing.push(id);
+        }
+      }
+      missingIds = stillMissing;
+    } catch (error) {
+      if (error && error.status === 401) {
+        throw error;
+      }
+    }
+  }
+
+  if (missingIds.length) {
+    let fatalError = null;
+    await runWithConcurrency(missingIds, NOTE_FETCH_CONCURRENCY, async (id) => {
+      if (fatalError) {
+        return;
+      }
+      try {
+        const result = await apiRequest(`/raindrop/${id}`, { token });
+        const noteText = result && result.item && typeof result.item.note === "string"
+          ? result.item.note
+          : "";
+        noteCache.set(id, { note: noteText, cachedAt: Date.now() });
+        notes[id] = noteText;
+      } catch (error) {
+        if (error && error.status === 401) {
+          fatalError = error;
+        }
+      }
+    });
+    if (fatalError) {
+      throw fatalError;
+    }
+  }
+
+  return { ok: true, notes };
+}
+
+async function getRaindropItem(message) {
+  const id = Number(message && message.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return { ok: false, error: "invalid_id" };
+  }
+
+  const token = await getStoredToken();
+  if (!token) {
+    return { ok: false, error: "missing_token" };
+  }
+
+  const result = await apiRequest(`/raindrop/${id}`, { token });
+  if (!result || !result.item) {
+    return { ok: false, error: "not_found" };
+  }
+
+  const note = typeof result.item.note === "string" ? result.item.note : "";
+  noteCache.set(id, { note, cachedAt: Date.now() });
+
+  return {
+    ok: true,
+    item: {
+      id: result.item._id,
+      title: result.item.title || "",
+      note,
+      tags: RaindropVideo.normalizeTags(result.item.tags)
+    }
+  };
+}
+
+function normalizeNoteCollectionId(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const id = Number(value);
+  if (!Number.isSafeInteger(id)) {
+    return null;
+  }
+  if (id === 0 || id === -1 || id === -99 || id > 0) {
+    return id;
+  }
+  return null;
+}
+
+async function runWithConcurrency(items, limit, worker) {
+  let index = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      const current = items[index];
+      index += 1;
+      await worker(current);
+    }
+  });
+  await Promise.all(workers);
+}
+
 async function createRaindrop(message) {
   const video = RaindropVideo.normalizeVideo(message && message.video) || (
     RaindropBV.extractBvid(message && message.bvid)
@@ -236,6 +407,7 @@ async function updateNote(message) {
       lastUpdate: new Date().toISOString()
     };
   }
+  noteCache.set(id, { note, cachedAt: Date.now() });
 
   return { ok: true, note };
 }
@@ -585,6 +757,8 @@ function invalidateCache() {
   cachedCollectionCatalog = null;
   collectionCatalogCreatedAt = 0;
   collectionCatalogRequest = null;
+  noteCache.clear();
+  collectionNoteFetchAt.clear();
 }
 
 function normalizeError(error) {
